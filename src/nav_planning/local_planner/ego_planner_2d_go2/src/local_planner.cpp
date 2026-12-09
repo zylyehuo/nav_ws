@@ -94,7 +94,11 @@ class LocalPlanner : public rclcpp::Node {
 
   std::vector<Eigen::Vector3d> routeReference(const Eigen::Vector3d &start, bool use_goal_guide = false) {
     std::vector<Eigen::Vector3d> vertices{start};
-    if (!use_goal_guide) {
+    if (!use_goal_guide && !use_reference_path_) {
+      // A single global waypoint specifies a destination. Connecting back
+      // to the launch-to-goal line would introduce a lateral waypoint.
+      vertices.push_back(route_.back());
+    } else if (!use_goal_guide) {
       auto sampled = sampleInputRoute(route_);
       // Dense framework routes can consist entirely of sub-interval edges.
       if ((sampled.back().head<2>() - route_.back().head<2>()).norm() > 1e-4)
@@ -220,6 +224,30 @@ class LocalPlanner : public rclcpp::Node {
       out.path.poses.push_back(ps);
     }
     return out;
+  }
+
+  // The upstream vehicle tracker enters a new path at the sample nearest
+  // the body. A least-squares spline can begin behind the measured pose.
+  // Limit the projection to the initial approach so a later crossing
+  // cannot skip a loop. Check the connector on the same inflated map.
+  void alignPlanStart(Plan &plan, const Eigen::Vector3d &start) {
+    auto &poses = plan.path.poses;
+    const Eigen::Vector2d body = start.head<2>();
+    auto xy = [](const auto &pose) {
+      return Eigen::Vector2d(pose.pose.position.x, pose.pose.position.y);
+    };
+    std::size_t entry = 0;
+    while (entry + 1 < poses.size() &&
+           (xy(poses[entry + 1]) - body).squaredNorm() < (xy(poses[entry]) - body).squaredNorm())
+      ++entry;
+    if (entry == 0 || entry + 1 >= poses.size() || !planner_.segmentFree(body, xy(poses[entry])))
+      return;
+    poses.erase(poses.begin(), poses.begin() + entry);
+    const auto clock_type = get_clock()->get_clock_type();
+    const rclcpp::Time first(poses.front().header.stamp, clock_type);
+    const rclcpp::Time epoch(plan.path.header.stamp, clock_type);
+    for (auto &pose : poses)
+      pose.header.stamp = epoch + (rclcpp::Time(pose.header.stamp, clock_type) - first);
   }
 
   // Check every edge from the measured pose against the current planning grid.
@@ -485,17 +513,31 @@ class LocalPlanner : public rclcpp::Node {
       if (!planner_.plan(start, start_velocity, start_acceleration, reference.back(), reference))
         return false;
       out = sampleSolution(p.z);
+      alignPlanStart(out, start);
       end = safePrefixEnd(out, start);
       return true;
     };
     bool planned = solve();
-    if (end == 0 && !use_reference_path_) {
-      auto guide = routeReference(start, !use_guide);
-      if (guide.size() >= 5 && guide != reference) {
+    if (!use_reference_path_ && (end == 0 || end < out.path.poses.size())) {
+      auto alternate = routeReference(start, !use_guide);
+      if (alternate.size() >= 5 && alternate != reference) {
         recordSolverInput(start, start_velocity, reference, obstacles, planned);
-        use_guide = !use_guide;
-        reference = std::move(guide);
+        auto first_reference = std::move(reference);
+        auto first_plan = std::move(out);
+        const auto first_end = end;
+        const bool first_solved = planned;
+        reference = std::move(alternate);
+        end = 0;
         planned = solve();
+        if (first_end == 0 || (end > 0 && end == out.path.poses.size())) {
+          use_guide = !use_guide;
+        } else {
+          recordSolverInput(start, start_velocity, reference, obstacles, planned);
+          reference = std::move(first_reference);
+          out = std::move(first_plan);
+          end = first_end;
+          planned = first_solved;
+        }
       }
     }
     if (end == 0) {
