@@ -862,8 +862,10 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
   pcl::PointXYZ pt;
   Eigen::Vector3d p3d, p3d_inf;
 
-  std::unordered_set<int> inflated_cells;
-  inflated_cells.reserve(latest_cloud.points.size());
+  // An out-of-map return can inflate into the map. Deduplicate source indices
+  // in 3D and clip each inflated index at the map boundary.
+  std::unordered_set<Eigen::Vector3i, matrix_hash<Eigen::Vector3i>> source_cells;
+  source_cells.reserve(latest_cloud.points.size());
 
   double max_x, max_y, max_z, min_x, min_y, min_z;
 
@@ -890,7 +892,7 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
 
       Eigen::Vector3i occupied;
       posToIndex(p3d, occupied);
-      if (!isInMap(occupied) || !inflated_cells.insert(toAddress(occupied)).second)
+      if (!source_cells.insert(occupied).second)
         continue;
       // Inflate each occupied voxel once, rather than repeating the same
       // footprint for every lidar return in that voxel.
