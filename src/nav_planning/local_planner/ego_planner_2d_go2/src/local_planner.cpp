@@ -39,6 +39,7 @@ class LocalPlanner : public rclcpp::Node {
   std::size_t planning_attempt_ = 0;
   std::vector<Eigen::Vector3d> route_;
   std::vector<Eigen::Vector3d> point_guide_;
+  bool following_point_guide_ = false;
   double max_acceleration_, horizon_;
 
   rclcpp::Subscription<Plan>::SharedPtr reference_sub_;
@@ -467,7 +468,12 @@ class LocalPlanner : public rclcpp::Node {
       state("BLOCKED");
       return;
     }
-    auto reference = routeReference(start, false);
+    // Keep following an accepted detour until the robot reaches its end.
+    // Returning to the original line mid-detour can alternate sides on
+    // successive replans, even while the same obstacle is still visible.
+    bool use_guide = following_point_guide_ && !use_reference_path_ &&
+        !point_guide_.empty() && (point_guide_.back() - start).norm() > horizon_;
+    auto reference = routeReference(start, use_guide);
     if (reference.size() < 5) {
       state("BLOCKED");
       return;
@@ -484,9 +490,10 @@ class LocalPlanner : public rclcpp::Node {
     };
     bool planned = solve();
     if (end == 0 && !use_reference_path_) {
-      auto guide = routeReference(start, true);
+      auto guide = routeReference(start, !use_guide);
       if (guide.size() >= 5 && guide != reference) {
         recordSolverInput(start, start_velocity, reference, obstacles, planned);
+        use_guide = !use_guide;
         reference = std::move(guide);
         planned = solve();
       }
@@ -506,6 +513,7 @@ class LocalPlanner : public rclcpp::Node {
       return;
     }
     failure_since_ = -1.0;
+    following_point_guide_ = use_guide;
     recordSolverInput(start, start_velocity, reference, obstacles, true);
     // The published prefix has already passed collision checking. Keep
     // tracking it until the regular replan or until new observations
@@ -573,6 +581,7 @@ public:
             last_successful_plan_ = Plan{};
             route_.clear();
             point_guide_.clear();
+            following_point_guide_ = false;
             needs_replan_ = true;
             have_goal_ = true;
             state("PLANNING");
