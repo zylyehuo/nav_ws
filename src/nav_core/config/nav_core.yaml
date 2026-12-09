@@ -5,6 +5,7 @@ global_planner: false  # false / fixed_route_planner
 local_planner: scan_planner_go2
 plan_optimizer: false
 controller: pid_go2_controller  # 五个局部规划器共用；必选，不能为 false
+controller_config: ''  # 留空使用控制器包的默认参数；可填写相对此文件的路径或绝对路径
 
 # T_imu_base：机器人本体坐标系在定位 IMU 坐标系中的位姿。
 odom_robo:

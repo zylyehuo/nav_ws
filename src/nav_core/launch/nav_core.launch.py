@@ -114,9 +114,13 @@ def setup(context):
             'controller is required: select a registered controller; disabling is not supported'
         )
     controller_spec = resolve('controller', controller)
-    local_share = Path(get_package_share_directory(local['package'])) if local else None
-    # Optional planner-owned execution tuning. Never write into shared defaults.
-    controller_profile = local_share / 'config/controller.yaml' if local_share else None
+    # Controller overrides are selected independently of the planning stages.
+    controller_config = modules.get('controller_config')
+    if controller_config:
+        profile = Path(launch_value('config')).resolve().parent / controller_config
+        if not profile.is_file():
+            raise ValueError(f'Controller parameter file does not exist: {profile}')
+        controller_spec['parameter_files'] = [str(profile)]
     common = {'use_sim_time': value('use_sim_time').lower() == 'true'}
     topics = {
         '/odom': value('odom_topic'),
@@ -273,8 +277,6 @@ def setup(context):
         )
     if optimizer is not False:
         nodes.append(module_node(resolve('optimizer', optimizer)))
-    if controller_profile and controller_profile.is_file():
-        controller_spec['parameter_files'] = [str(controller_profile)]
     nodes.append(module_node(controller_spec))
     rviz_config = str(share / 'rviz/nav_core.rviz')
     viewer_args = [
