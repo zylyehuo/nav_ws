@@ -93,7 +93,8 @@ public:
 
 	void initGridMap(std::shared_ptr<GridMap2D> occ_map, const Eigen::Vector2i pool_size);
 
-	bool AstarSearch(const double step_size, Eigen::Vector2d start_pt, Eigen::Vector2d end_pt);
+	bool AstarSearch(const double step_size, Eigen::Vector2d start_pt, Eigen::Vector2d end_pt,
+	                 bool use_map_endpoints = false);
 
 	std::vector<Eigen::Vector2d> getPath();
 	std::vector<Eigen::Vector3d> get3DPath();

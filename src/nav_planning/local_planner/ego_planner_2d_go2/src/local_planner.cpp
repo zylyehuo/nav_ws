@@ -7,9 +7,7 @@
 // Nav interface integration. Copyright (c) 2026 Yiliang Zhou.
 #include <Eigen/Geometry>
 #include <algorithm>
-#include <random>
 #include <map>
-#include <traj_utils/polynomial_traj.h>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -29,11 +27,7 @@ class LocalPlanner : public rclcpp::Node {
   nav_msgs::msg::Odometry odom_;
   geometry_msgs::msg::PoseStamped goal_;
   sensor_msgs::msg::PointCloud2::SharedPtr cloud_;
-  struct ObservedCell {
-    ego_planner::ObstacleInfo point;
-    double stamp;
-  };
-  std::map<std::pair<long, long>, ObservedCell> observed_cells_;
+  std::map<std::pair<long, long>, ego_planner::ObstacleInfo> observed_cells_;
   double last_observation_ = -1.0;
   bool have_odom_ = false, have_goal_ = false;
   Plan active_plan_;
@@ -44,157 +38,108 @@ class LocalPlanner : public rclcpp::Node {
   std::string debug_input_directory_;
   std::size_t planning_attempt_ = 0;
   std::vector<Eigen::Vector3d> route_;
-  unsigned int failed_initializations_ = 0;
-  std::mt19937 random_{std::random_device{}()};
-  double max_acceleration_;
+  std::vector<Eigen::Vector3d> point_guide_;
+  double max_acceleration_, horizon_;
 
   rclcpp::Subscription<Plan>::SharedPtr reference_sub_;
 
   // Match trajectory_publisher.cpp: discretize the retained route, select
   // its nearest sample, prepend the measured pose, then discretize again.
   // This is planner-private guidance; it does not publish a global_plan.
-  // Upstream issue #3 recommends 0.4 m fitting samples for distorted curves.
   // Use the same spacing in both passes; otherwise the first pass preserves
   // shorter segments and the second pass cannot increase their spacing.
-  static constexpr double kReferenceSpacing = 0.4;
+  static constexpr double kReferenceSpacing = 0.3;
   static constexpr double kObservationRadius = 10.0;
   static std::vector<Eigen::Vector3d> discretize(const std::vector<Eigen::Vector3d> &path) {
-    // Redundant collinear vertices must not change the fitting resolution.
-    // For example, a global route sampled every 0.5 m otherwise becomes
-    // 0.25 m after ceil(0.5 / 0.4), unlike the identical two-endpoint line.
-    std::vector<Eigen::Vector3d> vertices;
-    for (const auto &point : path) {
-      if (!vertices.empty() && (point - vertices.back()).norm() < 1e-6)
-        continue;
-      while (vertices.size() >= 2) {
-        const Eigen::Vector3d a = vertices.back() - vertices[vertices.size() - 2];
-        const Eigen::Vector3d b = point - vertices.back();
-        if (a.dot(b) < 0.0 || a.cross(b).norm() > 1e-9 * a.norm() * b.norm())
-          break;
-        vertices.pop_back();
-      }
-      vertices.push_back(point);
-    }
-    if (vertices.empty())
+    if (path.empty())
       return {};
-    std::vector<Eigen::Vector3d> result{vertices.front()};
-    for (std::size_t i = 1; i < vertices.size(); ++i) {
-      const Eigen::Vector3d delta = vertices[i] - vertices[i - 1];
+    std::vector<Eigen::Vector3d> result{path.front()};
+    double next = kReferenceSpacing;
+    for (std::size_t i = 1; i < path.size(); ++i) {
+      const Eigen::Vector3d delta = path[i] - path[i - 1];
       const double length = delta.norm();
-      if (length < 1e-6)
+      if (length < 1e-9)
         continue;
-      // Preserve every nonzero segment, including spacing minus floating-point epsilon.
-      // Truncating length/spacing dropped samples on the second pass and
-      // stretched a 50-point reference beyond the 50 m local map.
-      const int count = std::max(1, static_cast<int>(std::ceil(length / kReferenceSpacing - 1e-9)));
-      for (int j = 1; j <= count; ++j) {
-        const double fraction = static_cast<double>(j) / count;
-        result.push_back(vertices[i - 1] + fraction * delta);
+      while (next <= length) {
+        result.push_back(path[i - 1] + (next / length) * delta);
+        next += kReferenceSpacing;
       }
+      next -= length;
     }
+    if ((result.back() - path.back()).norm() > 1e-6)
+      result.push_back(path.back());
     return result;
   }
 
-  bool segmentFree(const Eigen::Vector2d &a, const Eigen::Vector2d &b) {
-    const int steps = std::max(1, static_cast<int>(std::ceil(2.0 * (b - a).norm() / resolution_)));
-    for (int i = 0; i <= steps; ++i) {
-      const Eigen::Vector2d point = a + (b - a) * (static_cast<double>(i) / steps);
-      if (planner_.occupied(point.x(), point.y())) return false;
-    }
-    return true;
-  }
 
-  // A point goal does not supply the hand-drawn reference of the vehicle
-  // demo. Use this planner's own 2D A* to seed its rebound optimizer when
-  // the short reference cuts through a pillar. Only visible shortcuts are
-  // retained; the controller always receives the optimized spline.
-  std::vector<Eigen::Vector3d> localGuide(const Eigen::Vector3d &start,
-                                          const Eigen::Vector3d &target) {
-    const auto path = planner_.searchGuide(start.head<2>(), target.head<2>(), resolution_);
-    if (path.empty()) return {};
-    std::vector<Eigen::Vector2d> points{start.head<2>()};
-    points.insert(points.end(), path.begin(), path.end());
-    points.push_back(target.head<2>());
-    std::vector<Eigen::Vector3d> bends{start};
-    std::size_t current = 0;
-    while (current + 1 < points.size()) {
-      auto next = points.size() - 1;
-      while (next > current && !segmentFree(points[current], points[next])) --next;
-      if (next == current) return {};
-      bends.emplace_back(points[next].x(), points[next].y(), 0.0);
-      current = next;
-    }
-    return discretize(bends);
-  }
-
-  std::vector<Eigen::Vector3d> routeReference(const Eigen::Vector3d &start) {
+  std::vector<Eigen::Vector3d> routeReference(const Eigen::Vector3d &start, bool direct = false) {
     std::vector<Eigen::Vector3d> vertices{start};
-    if (!use_reference_path_) {
-      // As in EGO's getLocalTarget(), select a forward target on the
-      // original goal reference independently of the local avoidance curve.
-      const Eigen::Vector3d segment = route_.back() - route_.front();
-      const double distance = segment.norm();
-      if (distance < 1e-6)
-        return {};
-      const Eigen::Vector3d direction = segment / distance;
-      const double projection = std::clamp((start - route_.front()).dot(direction), 0.0, distance);
-      const Eigen::Vector3d nearest = route_.front() + projection * direction;
-      const double offset_squared = (nearest - start).squaredNorm();
-      const double advance = std::sqrt(std::max(0.0, horizon_ * horizon_ - offset_squared));
-      Eigen::Vector3d target = nearest + direction * std::min(advance, distance - projection);
-      // The 2D rebound optimizer fixes its last three control points. A
-      // temporary target inside an occupied cell cannot represent a valid
-      // endpoint. Move along the supplied direction, within observed range.
-      if ((target - route_.back()).norm() > kReferenceSpacing &&
-          planner_.occupied(target.x(), target.y())) {
-        for (double step = kReferenceSpacing; step < kObservationRadius; step += kReferenceSpacing) {
-          const Eigen::Vector3d candidate = target + step * direction;
-          if ((candidate - start).norm() >= kObservationRadius ||
-              (route_.back() - candidate).dot(direction) < 0.0)
+    if (use_reference_path_) {
+      const auto sampled = discretize(route_);
+      const Eigen::Vector3d body(start.x(), start.y(), odom_.pose.pose.position.z);
+      const auto nearest = std::min_element(sampled.begin(), sampled.end(), [&](const auto &a, const auto &b) {
+        return (a - body).squaredNorm() < (b - body).squaredNorm();
+      });
+      for (auto it = nearest; it != sampled.end(); ++it)
+        vertices.emplace_back(it->x(), it->y(), 0.0);
+    } else {
+      const Eigen::Vector3d goal(route_.back().x(), route_.back().y(), 0.0);
+      // The vehicle demo retains its input route between optimizations. For
+      // a single goal, retain the visible guide until it ends or is blocked.
+      if (!direct && !point_guide_.empty()) {
+        auto nearest = std::min_element(point_guide_.begin(), point_guide_.end(),
+            [&](const auto &a, const auto &b) { return (a-start).squaredNorm() < (b-start).squaredNorm(); });
+        point_guide_.erase(point_guide_.begin(), nearest);
+        Eigen::Vector2d previous = start.head<2>();
+        for (const auto &p : point_guide_) {
+          if (!planner_.segmentFree(previous, p.head<2>())) {
+            point_guide_.clear();
             break;
-          if (!planner_.occupied(candidate.x(), candidate.y())) {
-            target = candidate;
-            break;
+          }
+          previous = p.head<2>();
+        }
+      }
+      if (!direct && (point_guide_.empty() ||
+          ((point_guide_.back()-start).norm() < horizon_ && (point_guide_.back()-goal).norm() > resolution_))) {
+        point_guide_.clear();
+        const auto line = discretize({start, goal});
+        const auto end = std::find_if(line.rbegin(), line.rend(), [&](const Eigen::Vector3d &p) {
+          return (p-start).norm() < kObservationRadius - 2*resolution_ && !planner_.occupied(p.x(),p.y());
+        });
+        if (end != line.rend()) {
+          if (!planner_.segmentFree(start.head<2>(), end->head<2>())) {
+            auto cells = planner_.searchGuide(start.head<2>(), end->head<2>(), resolution_);
+            if (!cells.empty()) {
+              cells.push_back(end->head<2>());
+              Eigen::Vector2d anchor = start.head<2>();
+              for (std::size_t i = 0; i < cells.size(); ++i) {
+                if (!planner_.segmentFree(anchor, cells[i]))
+                  break;
+                while (i + 1 < cells.size() && planner_.segmentFree(anchor, cells[i + 1]))
+                  ++i;
+                anchor = cells[i];
+                point_guide_.emplace_back(anchor.x(), anchor.y(), 0.0);
+              }
+              if (!point_guide_.empty()) {
+                point_guide_.insert(point_guide_.begin(), start);
+                point_guide_ = discretize(point_guide_);
+              }
+            }
+          } else {
+            point_guide_ = discretize({start, *end});
           }
         }
       }
-
-      // Preserve the immediately executable bend for handover. Carrying the
-      // entire old detour into each fit makes the reference drift sideways.
-      std::size_t nearest_index = 0;
-      const auto end = safePrefixEnd(active_plan_, start, &nearest_index);
-      const double handover = std::min(stopping_distance_, (target - start).norm() * 0.5);
-      double remaining = handover;
-      Eigen::Vector3d anchor = start;
-      for (auto i = nearest_index; i < end && remaining > 1e-6; ++i) {
-        const auto &p = active_plan_.path.poses[i].pose.position;
-        const Eigen::Vector3d edge = Eigen::Vector3d(p.x, p.y, 0.0) - anchor;
-        const double length = edge.norm();
-        if (length > 1e-6) {
-          const double step = std::min(length, remaining);
-          anchor += (step / length) * edge;
-          remaining -= step;
-        }
-      }
-      if ((anchor - start).norm() >= kReferenceSpacing)
-        vertices.push_back(anchor);
-      vertices.push_back(target);
-    } else {
-      const auto sampled = discretize(route_);
-      const Eigen::Vector3d body(start.x(), start.y(), odom_.pose.pose.position.z);
-      auto nearest = std::min_element(sampled.begin(), sampled.end(), [&](const auto &a, const auto &b) {
-        return (a - body).squaredNorm() < (b - body).squaredNorm();
-      });
-      double advance = (*nearest - body).norm();
-      while (nearest + 1 != sampled.end() && advance > 0.0) {
-        advance -= (*(nearest + 1) - *nearest).norm();
-        ++nearest;
-      }
-      // Match the route in XYZ before supplying the native optimizer with XY.
-      for (; nearest != sampled.end(); ++nearest)
-        vertices.emplace_back(nearest->x(), nearest->y(), 0.0);
+      if (!direct && !point_guide_.empty())
+        vertices.insert(vertices.end(), point_guide_.begin(), point_guide_.end());
+      else
+        vertices.push_back(goal);
     }
     auto reference = discretize(vertices);
+    if (!use_reference_path_) {
+      const auto limit = static_cast<std::size_t>(std::ceil(horizon_ / kReferenceSpacing)) + 1;
+      if (reference.size() > limit) reference.resize(limit);
+    }
     if (reference.size() > 50)
       reference.resize(50);
     // Keep the existing cubic-fitting minimum near the final goal.
@@ -209,45 +154,6 @@ class LocalPlanner : public rclcpp::Node {
     }
     return reference;
   }
-  // EGO-Swarm planner_manager.cpp polynomial restart. Its horizontal
-  // displacement survives projection to XY; its vertical displacement does not.
-  std::vector<Eigen::Vector3d> retryReference(const Eigen::Vector3d &start,
-                                               const Eigen::Vector3d &velocity,
-                                               const Eigen::Vector3d &target) {
-    const Eigen::Vector3d delta = target - start;
-    const double distance = delta.norm();
-    if (distance < 1e-6)
-      return {};
-    const Eigen::Vector3d normal(-delta.y() / distance, delta.x() / distance, 0.0);
-    const double amplitude = 0.8 * distance * (0.989 - 0.978 / (failed_initializations_ + 0.989));
-    const double offset = std::uniform_real_distribution<double>(-0.5, 0.5)(random_) * amplitude;
-    Eigen::MatrixXd points(3, 3);
-    points.col(0) = start;
-    points.col(1) = 0.5 * (start + target) + offset * normal;
-    points.col(2) = target;
-    const double duration = distance < 2.0 * stopping_distance_
-                                ? std::sqrt(distance / max_acceleration_)
-                                : (distance - 2.0 * stopping_distance_) / vmax_ +
-                                      2.0 * vmax_ / max_acceleration_;
-    const Eigen::Vector3d zero = Eigen::Vector3d::Zero();
-    auto poly = PolynomialTraj::minSnapTraj(points, velocity, zero, zero, zero,
-                                            Eigen::Vector2d::Constant(duration / 2.0));
-    poly.init();
-    std::vector<Eigen::Vector3d> reference;
-    for (int intervals = 6;; intervals *= 2) {
-      reference.clear();
-      bool too_far = false;
-      for (int i = 0; i <= intervals; ++i) {
-        const Eigen::Vector3d p = poly.evaluate(duration * i / intervals);
-        if (!reference.empty() && (p - reference.back()).norm() > 1.5 * kReferenceSpacing)
-          too_far = true;
-        reference.push_back(p);
-      }
-      if (!too_far)
-        return reference;
-    }
-  }
-
   // Check every edge from the measured pose against the current planning grid.
   // The optimizer can return a curve whose distant portion is occupied.
   std::size_t safePrefixEnd(const Plan &plan, const Eigen::Vector3d &start,
@@ -259,29 +165,22 @@ class LocalPlanner : public rclcpp::Node {
       return Eigen::Vector2d(pose.pose.position.x, pose.pose.position.y);
     };
     std::size_t nearest = 0;
-    for (std::size_t i = 1; i < poses.size(); ++i)
-      if ((xy(poses[i]) - start.head<2>()).squaredNorm() <
-          (xy(poses[nearest]) - start.head<2>()).squaredNorm())
-        nearest = i;
-    if (nearest_index)
+    // A new timed plan executes from sample zero. Only an already executing
+    // plan can skip samples behind the robot.
+    if (nearest_index) {
+      for (std::size_t i = 1; i < poses.size(); ++i)
+        if ((xy(poses[i]) - start.head<2>()).squaredNorm() <
+            (xy(poses[nearest]) - start.head<2>()).squaredNorm())
+          nearest = i;
       *nearest_index = nearest;
+    }
     Eigen::Vector2d previous = start.head<2>();
     std::size_t end = nearest;
     double remaining = 0.0;
     for (; end < poses.size(); ++end) {
       const Eigen::Vector2d point = xy(poses[end]);
       const double length = (point - previous).norm();
-      const int samples = std::max(1, static_cast<int>(std::ceil(length / (resolution_ * 0.5))));
-      bool occupied = false;
-      for (int j = 0; j <= samples; ++j) {
-        const Eigen::Vector2d probe =
-            previous + (point - previous) * (static_cast<double>(j) / samples);
-        if (planner_.occupied(probe.x(), probe.y())) {
-          occupied = true;
-          break;
-        }
-      }
-      if (occupied)
+      if (!planner_.segmentFree(previous, point))
         break;
       remaining += length;
       previous = point;
@@ -359,7 +258,6 @@ class LocalPlanner : public rclcpp::Node {
     }
   }
 
-  double horizon_, stopping_distance_;
   double resolution_, vmax_, map_size_, height_, clearance_, ceiling_, cloud_timeout_,
       last_odom_ = 0;
   std::string frame_;
@@ -440,7 +338,7 @@ class LocalPlanner : public rclcpp::Node {
           double above_ground = *z - (p.z - height_);
           if (above_ground > clearance_ && above_ground < ceiling_)
             observed_cells_[{std::lround(*x / resolution_), std::lround(*y / resolution_)}] =
-                {{*x, *y, *z}, stamp};
+                {*x, *y, *z};
         }
       } catch (const std::exception &e) {
         RCLCPP_ERROR(get_logger(), "Cloud: %s", e.what());
@@ -449,14 +347,13 @@ class LocalPlanner : public rclcpp::Node {
       }
       last_observation_ = stamp;
     }
-    // A scan contains only visible surfaces. Keep recent returns across
-    // viewpoints within the same freshness limit as the input cloud.
+    // Like the upstream static obstacle list, keep observed cells inside the
+    // rolling window when a pillar occludes them. Cloud freshness is checked
+    // separately before planning.
     for (auto it = observed_cells_.begin(); it != observed_cells_.end();) {
-      const auto &cell = it->second;
-      const auto &point = cell.point;
+      const auto &point = it->second;
       const double height = point.z - (p.z - height_);
-      if (stamp - cell.stamp > cloud_timeout_ ||
-          std::hypot(point.x - p.x, point.y - p.y) >= kObservationRadius) {
+      if (std::hypot(point.x - p.x, point.y - p.y) >= kObservationRadius) {
         it = observed_cells_.erase(it);
       } else {
         if (height > clearance_ && height < ceiling_)
@@ -465,6 +362,18 @@ class LocalPlanner : public rclcpp::Node {
       }
     }
     planner_.setObstacles(obstacles);
+    // Check the measured braking distance as well as the reference path:
+    // the base can still be moving toward a pillar while the spline turns.
+    const Eigen::Vector2d velocity_xy = start_velocity.head<2>();
+    const Eigen::Vector2d stop = start.head<2>() +
+        velocity_xy * (velocity_xy.norm() / (2.0 * max_acceleration_));
+    if (!planner_.occupied(start.x(), start.y()) && !planner_.segmentFree(start.head<2>(), stop)) {
+      active_plan_ = Plan{};
+      last_successful_plan_ = Plan{};
+      needs_replan_ = true;
+      state("BLOCKED");
+      return;
+    }
     // Upstream develop replans on collision, exhausted reference, or a new
     // goal. Republishing a newly fitted spline every timer tick restarts the
     // controller reference and is not equivalent to executing that spline.
@@ -475,7 +384,7 @@ class LocalPlanner : public rclcpp::Node {
       // the remaining timed prefix so a long safe plan can keep executing.
       const auto &poses = active_plan_.path.poses;
       const auto clock_type = get_clock()->get_clock_type();
-      const auto progress = std::max(now(), rclcpp::Time(poses[nearest].header.stamp, clock_type));
+      const auto progress = rclcpp::Time(poses[nearest].header.stamp, clock_type);
       const double remaining_time = (rclcpp::Time(poses.back().header.stamp, clock_type) - progress).seconds();
       if (end == active_plan_.path.poses.size() && end > nearest + 1 &&
           (remaining_time >= 0.9 || (goal - start).norm() <= 1.0)) {
@@ -491,28 +400,22 @@ class LocalPlanner : public rclcpp::Node {
       state("BLOCKED");
       return;
     }
-    auto reference = routeReference(start);
+    auto reference = routeReference(start, false);
     if (reference.size() < 5) {
       state("BLOCKED");
       return;
     }
     const Eigen::Vector3d target = reference.back();
-    if (!use_reference_path_ && !segmentFree(start.head<2>(), target.head<2>())) {
-      auto guide = localGuide(start, target);
-      if (guide.size() >= 5 && failed_initializations_ == 0)
-        reference = std::move(guide);
-    }
-    if (failed_initializations_ && !use_reference_path_)
-      reference = retryReference(start, start_velocity, target);
-    if (reference.size() < 5) {
-      state("BLOCKED");
-      return;
-    }
     state("REPLANNING");
-    const bool planned =
-        planner_.plan(start, start_velocity, start_acceleration, target, reference);
+    bool planned = planner_.plan(start, start_velocity, start_acceleration, target, reference);
+    if (!planned && !use_reference_path_) {
+      auto guide = routeReference(start, true);
+      if (guide.size() >= 5 && guide != reference) {
+        reference = std::move(guide);
+        planned = planner_.plan(start, start_velocity, start_acceleration, reference.back(), reference);
+      }
+    }
     if (!planned) {
-      ++failed_initializations_;
       const bool retained = retainSafePrefix(start);
       const bool terminal = !retained && retryBudgetExhausted();
       recordSolverInput(start, start_velocity, reference, obstacles, false, terminal);
@@ -534,10 +437,14 @@ class LocalPlanner : public rclcpp::Node {
     // untimed curve can pin progress at a millimetre-scale initial cusp.
     // Uniform time dilation satisfies velocity and acceleration bounds
     // without displacing any collision-checked spline point.
-    spline.setPhysicalLimits(vmax_, max_acceleration_, 0.0);
-    double ratio = 1.0;
-    spline.checkFeasibility(ratio);
-    const double time_scale = std::max(1.0, ratio);
+    // The common controller limits planar norms, while EGO tests each axis.
+    // Derivative splines stay within the convex hull of their control points.
+    auto velocity_spline = spline.getDerivative();
+    const auto acceleration = velocity_spline.getDerivative().getControlPoint();
+    const double speed_bound = velocity_spline.getControlPoint().topRows(2).colwise().norm().maxCoeff();
+    const double acceleration_bound = acceleration.topRows(2).colwise().norm().maxCoeff();
+    const double time_scale = std::max({1.0, speed_bound / vmax_,
+                                        std::sqrt(acceleration_bound / max_acceleration_)});
     out.representation = Plan::PATH;
     out.path.header.frame_id = frame_;
     const auto epoch = now();
@@ -558,7 +465,6 @@ class LocalPlanner : public rclcpp::Node {
     }
     const auto end = safePrefixEnd(out, start);
     if (end == 0) {
-      ++failed_initializations_;
       const bool retained = retainSafePrefix(start);
       const bool terminal = !retained && retryBudgetExhausted();
       recordSolverInput(start, start_velocity, reference, obstacles, true, terminal);
@@ -574,7 +480,6 @@ class LocalPlanner : public rclcpp::Node {
     }
     failure_since_ = -1.0;
     recordSolverInput(start, start_velocity, reference, obstacles, true);
-    failed_initializations_ = 0;
     // The published prefix has already passed collision checking. Keep
     // tracking it until the regular replan or until new observations
     // invalidate it. Retrying immediately on an unpublished suffix
@@ -600,8 +505,7 @@ public:
     horizon_ = declare_parameter("planning_horizon", 4.0);
     if (!std::isfinite(horizon_) || horizon_ <= 0.0 || horizon_ > kObservationRadius ||
         !std::isfinite(acc) || acc <= 0.0 || !std::isfinite(vmax_) || vmax_ <= 0.0)
-      throw std::invalid_argument("Invalid local horizon or motion limits");
-    stopping_distance_ = vmax_ * vmax_ / (2.0 * acc);
+      throw std::invalid_argument("Invalid motion limits");
     solver_retry_seconds_ = declare_parameter("solver_retry_seconds", 5.0);
     if (!std::isfinite(solver_retry_seconds_) || solver_retry_seconds_ <= 0.0)
       throw std::invalid_argument("solver_retry_seconds must be finite and positive");
@@ -611,7 +515,7 @@ public:
     clearance_ = declare_parameter("ground_clearance", 0.12);
     ceiling_ = declare_parameter("obstacle_height", 1.0);
     resolution_ = declare_parameter("resolution", 0.1);
-    double inflation = declare_parameter("inflation_radius", 0.5);
+    double inflation = declare_parameter("inflation_radius", 0.3);
     planner_.initParam(vmax_, acc, 4.0);
     planner_.initEsdfMap(map_size_, map_size_, 2, resolution_, Eigen::Vector3d::Zero(), inflation);
     plan_pub_ = create_publisher<Plan>("local_plan", 10);
@@ -640,8 +544,8 @@ public:
             goal_ = msg->path.poses.front();
             active_plan_ = Plan{};
             last_successful_plan_ = Plan{};
-            failed_initializations_ = 0;
             route_.clear();
+            point_guide_.clear();
             needs_replan_ = true;
             have_goal_ = true;
             state("PLANNING");
@@ -664,7 +568,6 @@ public:
           if (points.size() < 2)
             return;
           failure_since_ = -1.0;
-          failed_initializations_ = 0;
           route_ = std::move(points);
           active_plan_ = Plan{};
           last_successful_plan_ = Plan{};

@@ -1,5 +1,4 @@
-# EGO-2D sampled-path tracking profile. Only loaded when this planner is selected.
+# Use the common timed-trajectory gains and the EGO-3D endpoint tolerance.
 pid_go2_controller:
   ros__parameters:
-    kp_pos: 4.0
-    kp_pos_path: 4.0
+    finish_dist: 0.05

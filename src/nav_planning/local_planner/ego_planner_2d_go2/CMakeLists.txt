@@ -7,12 +7,11 @@ foreach(dep rclcpp sensor_msgs geometry_msgs nav_msgs std_msgs nav_interfaces)
   find_package(${dep} REQUIRED)
 endforeach()
 include_directories(${EIGEN3_INCLUDE_DIRS})
-foreach(part bspline_opt path_searching GridMap2D plan_manage traj_utils)
+foreach(part bspline_opt path_searching GridMap2D plan_manage)
   include_directories(algorithm/${part}/include)
 endforeach()
 include_directories(algorithm/plan_manage/include/plan_manage algorithm/GridMap2D/include/plan_env)
 add_executable(local_planner src/local_planner.cpp
-  algorithm/traj_utils/src/polynomial_traj.cpp
   algorithm/plan_manage/src/planner_interface.cpp
   algorithm/bspline_opt/src/uniform_bspline.cpp
   algorithm/bspline_opt/src/bspline_optimizer.cpp

@@ -90,12 +90,15 @@ namespace  ego_planner
             std::vector<Eigen::Vector2d> searchGuide(const Eigen::Vector2d &start,
                                                      const Eigen::Vector2d &goal, double resolution) {
                 auto &search = *bspline_optimizer_rebound_->a_star_;
-                if (!search.AstarSearch(resolution, start, goal))
+                if (!search.AstarSearch(resolution, start, goal, true))
                     return {};
                 return search.getPath();
             }
             UniformBspline trajectory() const { return local_data_.position_traj_; }
             void resetMap() { grid_map_->resetMap(); }
+            bool segmentFree(const Eigen::Vector2d &a, const Eigen::Vector2d &b) const {
+                return grid_map_->segmentFree(a, b);
+            }
             bool occupied(double x, double y) { return grid_map_->getInflateOccupancy(Eigen::Vector2d(x, y)); }
 
             void setGridMap(PathPoint& cur_pose);

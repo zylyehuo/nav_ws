@@ -67,6 +67,7 @@ public:
 
     void inflateObstacles(double radius);
 
+    bool segmentFree(const Eigen::Vector2d& start, const Eigen::Vector2d& end) const;
     bool getInflateOccupancy(const Eigen::Vector2d& world_pos) const;
 
     void inflate();

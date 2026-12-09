@@ -3,6 +3,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <iomanip>
+#include <limits>
 
 // 构造函数：初始化地图（世界尺寸→栅格数量，初始化原始/膨胀网格）
 GridMap2D::GridMap2D(double resolution, const Eigen::Vector2i& world_size)
@@ -145,6 +146,46 @@ bool GridMap2D::getInflateOccupancy(const Eigen::Vector2d& world_pos) const {
     // std::cout << "[getInflateOccupancy] 点（" << world_pos.x() << "," << world_pos.y() << "）→ 栅格（" 
     //           << grid_index.x() << "," << grid_index.y() << "），膨胀占用状态：" << is_occupied << std::endl;
     return is_occupied;
+}
+
+// Traverse the exact inflated cells of the line sent to the controller.
+bool GridMap2D::segmentFree(const Eigen::Vector2d& start, const Eigen::Vector2d& end) const {
+    Eigen::Vector2i cell = worldToGrid(start);
+    const Eigen::Vector2i target = worldToGrid(end);
+    if (!isIndexValid(cell) || !isIndexValid(target) || grid_[cell.y()][cell.x()])
+        return false;
+
+    const Eigen::Vector2d delta = end - start;
+    const Eigen::Vector2d center = gridToWorld(cell);
+    Eigen::Vector2i step = Eigen::Vector2i::Zero();
+    Eigen::Vector2d next, interval;
+    for (int axis = 0; axis < 2; ++axis) {
+        next[axis] = interval[axis] = std::numeric_limits<double>::infinity();
+        if (cell[axis] == target[axis])
+            continue;
+        step[axis] = target[axis] > cell[axis] ? 1 : -1;
+        const double edge = center[axis] + step[axis] * resolution_ * 0.5;
+        next[axis] = (edge - start[axis]) / delta[axis];
+        interval[axis] = resolution_ / std::abs(delta[axis]);
+    }
+    while (cell != target) {
+        const double crossing = next.minCoeff();
+        const bool x = next.x() <= crossing + 1e-12;
+        const bool y = next.y() <= crossing + 1e-12;
+        if (x && y && (grid_[cell.y()][cell.x() + step.x()] ||
+                       grid_[cell.y() + step.y()][cell.x()]))
+            return false;
+        for (int axis = 0; axis < 2; ++axis) {
+            if (next[axis] <= crossing + 1e-12) {
+                cell[axis] += step[axis];
+                next[axis] = cell[axis] == target[axis]
+                    ? std::numeric_limits<double>::infinity() : next[axis] + interval[axis];
+            }
+        }
+        if (grid_[cell.y()][cell.x()])
+            return false;
+    }
+    return true;
 }
 
 // 带参膨胀接口：按指定半径膨胀障碍物（核心膨胀逻辑）

@@ -132,7 +132,8 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector2d start_pt, Vector2d en
 }
 
 // 二维A*搜索主函数
-bool AStar::AstarSearch(const double step_size, Vector2d start_pt, Vector2d end_pt)
+bool AStar::AstarSearch(const double step_size, Vector2d start_pt, Vector2d end_pt,
+                        bool use_map_endpoints)
 {
     ++rounds_;  // 搜索轮次计数（用于节点状态重置）
 
@@ -141,7 +142,20 @@ bool AStar::AstarSearch(const double step_size, Vector2d start_pt, Vector2d end_
     center_ = (start_pt + end_pt) / 2.0;  // 中心位置（保留z但不影响二维搜索）
 
     Vector2i start_idx, end_idx;  // 二维索引
-    if (!ConvertToIndexAndAdjustStartEndPoints(start_pt, end_pt, start_idx, end_idx))
+    if (use_map_endpoints)
+    {
+        // A single-goal guide must connect the robot's actual free cell.
+        // Endpoint relocation belongs only to the rebound obstacle search.
+        const Vector2i center_cell = grid_map_->worldToGrid(center_);
+        center_ = grid_map_->gridToWorld(center_cell);
+        start_idx = grid_map_->worldToGrid(start_pt) - center_cell + CENTER_IDX_;
+        end_idx = grid_map_->worldToGrid(end_pt) - center_cell + CENTER_IDX_;
+        if ((start_idx.array() < 0).any() || (start_idx.array() >= POOL_SIZE_.array()).any() ||
+            (end_idx.array() < 0).any() || (end_idx.array() >= POOL_SIZE_.array()).any() ||
+            checkOccupancy(start_pt) || checkOccupancy(end_pt))
+            return false;
+    }
+    else if (!ConvertToIndexAndAdjustStartEndPoints(start_pt, end_pt, start_idx, end_idx))
     {
         printf("无法处理起点或终点，强制返回！\n");
         return false;
@@ -216,6 +230,10 @@ bool AStar::AstarSearch(const double step_size, Vector2d start_pt, Vector2d end_
 
                 // 若在关闭集则跳过
                 if (flag_explored && neighborPtr->state == GridNode::CLOSEDSET)
+                    continue;
+
+                if (use_map_endpoints && dx != 0 && dy != 0 &&
+                    !grid_map_->segmentFree(Index2Coord(current->index), Index2Coord(neighborIdx)))
                     continue;
 
                 // 标记当前轮次

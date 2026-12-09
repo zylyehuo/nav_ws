@@ -4,7 +4,7 @@
 
 ## 接口与配置
 
-节点接受定位里程计、世界坐标系点云，以及任务目标或全局参考路线。仅给定目标点时，局部直线遇障后可用本包的二维 A* 提供初始参考，再由 B 样条优化器生成轨迹。障碍高度筛选与硬膨胀在 [planner.yaml](config/planner.yaml) 设置，定时轨迹与几何路径的跟踪增益在 [controller.yaml](config/controller.yaml) 设置。
+节点接受定位里程计、世界坐标系点云和全局阶段下发的单点目标或参考路线。单点模式在局部观测范围内建立参考线。直线受阻时用二维 A* 绕开障碍，保留栅格中可以直连的线段。后续规划从机器人当前位置接续该参考线，按规划视距截取并拟合 B 样条。多点路线模式沿输入路线取参考点。障碍高度筛选与硬膨胀在 [planner.yaml](config/planner.yaml) 设置，公共控制器的规划器专用参数在 [controller.yaml](config/controller.yaml) 设置。
 
 框架通过本包的 [launch 文件](launch/local_planner.launch.py) 启动本包的 local_planner。该规划器适用于地面 XY 导航，同一 XY 上的多层可通行空间无法通过一张平面占用图表达。
 
