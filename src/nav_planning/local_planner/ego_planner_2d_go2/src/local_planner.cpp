@@ -506,6 +506,8 @@ class LocalPlanner : public rclcpp::Node {
     // beyond the executable prefix. A new fit does not revoke permission
     // to finish the current collision-checked Go2 path.
     const bool following = execution == Execution::following;
+    if (following)
+      failure_since_ = -1.0;
     if (following && collision_samples_.size() >= 10 &&
         std::none_of(collision_samples_.begin(), collision_samples_.end(), [&](const auto &point) {
           return planner_.occupied(point.x(), point.y());
@@ -548,7 +550,6 @@ class LocalPlanner : public rclcpp::Node {
     if (following) {
       if (planned)
         standby_plan_ = std::move(out);
-      failure_since_ = -1.0;
       recordSolverInput(start, start_velocity, reference, obstacles, planned);
       state("ACTIVE");
       return;
