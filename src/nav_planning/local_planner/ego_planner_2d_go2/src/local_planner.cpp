@@ -31,9 +31,11 @@ class LocalPlanner : public rclcpp::Node {
   double last_observation_ = -1.0;
   bool have_odom_ = false, have_goal_ = false;
   Plan active_plan_;
+  std::vector<Eigen::Vector2f> collision_samples_;
   Plan last_successful_plan_;
+  Plan standby_plan_;
   std::size_t active_prefix_end_ = 0;
-  bool needs_replan_ = true;
+  bool controller_completed_ = false;
   bool use_reference_path_ = false;
   std::string debug_input_directory_;
   std::size_t planning_attempt_ = 0;
@@ -181,6 +183,56 @@ class LocalPlanner : public rclcpp::Node {
       pose.header.stamp = epoch + (rclcpp::Time(pose.header.stamp, clock_type) - first);
   }
 
+  // The upstream least-squares fit has a soft starting position. Blend its
+  // execution samples onto the measured centre, leaving the solved spline
+  // available for native collision detection and the rest of the path intact.
+  void anchorExecutionStart(Plan &plan, const Eigen::Vector3d &start) {
+    auto &poses = plan.path.poses;
+    if (poses.size() < 2)
+      return;
+    const auto clock_type = get_clock()->get_clock_type();
+    const rclcpp::Time epoch(poses.front().header.stamp, clock_type);
+    const auto &first = poses.front().pose.position;
+    const Eigen::Vector2d offset(start.x() - first.x, start.y() - first.y);
+    const double duration = (rclcpp::Time(poses.back().header.stamp, clock_type) - epoch).seconds();
+    if (offset.norm() < 1e-9 || duration <= 0.0)
+      return;
+    // The cubic blend has zero endpoint slopes and peak acceleration 6d/T².
+    const double blend = std::min(duration, std::sqrt(6.0 * offset.norm() / max_acceleration_));
+    double scale = 1.0;
+    double previous_time = 0.0, previous_dt = 0.0;
+    Eigen::Vector2d previous = start.head<2>(), previous_velocity = Eigen::Vector2d::Zero();
+    for (auto &pose : poses) {
+      const double t = (rclcpp::Time(pose.header.stamp, clock_type) - epoch).seconds();
+      auto &p = pose.pose.position;
+      if (t < blend) {
+        const double u = t / blend;
+        const double weight = (1.0 - u) * (1.0 - u) * (1.0 + 2.0 * u);
+        p.x += weight * offset.x();
+        p.y += weight * offset.y();
+      }
+      const Eigen::Vector2d point(p.x, p.y);
+      const double dt = t - previous_time;
+      if (dt > 0.0) {
+        const Eigen::Vector2d velocity = (point - previous) / dt;
+        scale = std::max(scale, velocity.norm() / vmax_);
+        if (previous_dt > 0.0) {
+          const double acceleration = 2.0 * (velocity - previous_velocity).norm() / (dt + previous_dt);
+          scale = std::max(scale, std::sqrt(acceleration / max_acceleration_));
+        }
+        previous_velocity = velocity;
+      }
+      previous = point;
+      previous_time = t;
+      previous_dt = dt;
+    }
+    if (scale > 1.0)
+      for (auto &pose : poses) {
+        const auto dt = rclcpp::Time(pose.header.stamp, clock_type) - epoch;
+        pose.header.stamp = epoch + rclcpp::Duration::from_seconds(scale * dt.seconds());
+      }
+  }
+
   // At the next update the native rolling grid will be centred on the
   // robot again. Test that same stencil at the prospective body position
   // using the current observations, including their sub-cell coordinates.
@@ -232,7 +284,10 @@ class LocalPlanner : public rclcpp::Node {
     for (; end < poses.size(); ++end) {
       const Eigen::Vector2d point = xy(poses[end]);
       const double length = (point - previous).norm();
-      if (!planner_.segmentFree(previous, point) || occupiedWhenCentred(point))
+      // The native solver can fit beyond the 10 m observation window. Keep
+      // those points for upstream replanning, outside the controller prefix.
+      if ((point - start.head<2>()).squaredNorm() >= kObservationRadius * kObservationRadius ||
+          !planner_.segmentFree(previous, point) || occupiedWhenCentred(point))
         break;
       remaining += length;
       previous = point;
@@ -243,34 +298,78 @@ class LocalPlanner : public rclcpp::Node {
     return end;
   }
 
-  bool retainSafePrefix(const Eigen::Vector3d &start) {
-    Plan retained = last_successful_plan_;
-    auto &poses = retained.path.poses;
+  // Only the current map, actual progress and the controller's matching
+  // completion message can release the executing path on this task.
+  enum class Execution { empty, following, obstructed, exhausted };
+  Execution executionState(const Eigen::Vector3d &start) {
+    const auto &poses = active_plan_.path.poses;
+    if (poses.empty())
+      return Execution::empty;
+    if (controller_completed_)
+      return Execution::exhausted;
     std::size_t nearest = 0;
-    const auto end = safePrefixEnd(retained, start, &nearest);
-    if (end == 0)
-      return false;
-    if (end != active_prefix_end_) {
-      active_prefix_end_ = end;
-      poses.resize(end);
-      active_plan_ = std::move(retained);
-      // Preserve arrival times when shortening an executing curve. Resume
-      // the retained prefix at the sample nearest the current body pose.
+    const auto end = safePrefixEnd(active_plan_, start, &nearest);
+    if (end == poses.size())
+      return Execution::following;
+    const auto &last = poses.back().pose.position;
+    if (end == 0 && (nearest + 1 == poses.size() ||
+        std::hypot(last.x - start.x(), last.y - start.y()) < 0.15))
+      return Execution::exhausted;
+    return Execution::obstructed;
+  }
 
-      auto &remaining = active_plan_.path.poses;
-      remaining.erase(remaining.begin(), remaining.begin() + nearest);
-      const rclcpp::Time previous_start(remaining.front().header.stamp, get_clock()->get_clock_type());
-      const auto epoch = now();
-      active_plan_.path.header.stamp = epoch;
-      for (auto &pose : remaining) {
-        const rclcpp::Time arrival(pose.header.stamp, get_clock()->get_clock_type());
-        pose.header.stamp = epoch + (arrival - previous_start);
-      }
-      plan_pub_->publish(active_plan_);
+  // Use the latest successful source fit when it can be joined on the new
+  // map. Its original clock and its original collision check have expired.
+  bool resumePlan(const Plan &saved, const Eigen::Vector3d &start, Execution execution,
+                  bool is_active_source) {
+    const auto &points = saved.path.poses;
+    if (points.size() < 2 || saved.task_id != task_.id())
+      return false;
+    const auto distance = [&](const auto &pose) {
+      const auto &p = pose.pose.position;
+      return std::hypot(p.x - start.x(), p.y - start.y());
+    };
+    const auto it = std::min_element(points.begin(), points.end(), [&](const auto &a, const auto &b) {
+      return distance(a) < distance(b);
+    });
+    const auto nearest = static_cast<std::size_t>(it - points.begin());
+    // The upstream vehicle tracker looks ahead one metre. Only rejoin a
+    // nearby curve over a free connector, then check the whole new prefix.
+    if (nearest + 1 >= points.size() || distance(*it) > 1.0 ||
+        !planner_.segmentFree(start.head<2>(), {it->pose.position.x, it->pose.position.y}))
+      return false;
+    Plan retained = saved;
+    auto &poses = retained.path.poses;
+    poses.erase(poses.begin(), poses.begin() + nearest);
+    const auto clock_type = get_clock()->get_clock_type();
+    const rclcpp::Time previous_start(poses.front().header.stamp, clock_type);
+    const auto epoch = now();
+    retained.path.header.stamp = epoch;
+    for (auto &pose : poses) {
+      const rclcpp::Time arrival(pose.header.stamp, clock_type);
+      pose.header.stamp = epoch + (arrival - previous_start);
     }
-    needs_replan_ = true;
-    state("ACTIVE");
+    anchorExecutionStart(retained, start);
+    const auto end = safePrefixEnd(retained, start);
+    if (end == 0 || (is_active_source && execution == Execution::exhausted &&
+                     nearest + end <= active_prefix_end_))
+      return false;
+    if (!debug_input_directory_.empty())
+      RCLCPP_INFO(get_logger(), "resumed path: from=%.9f source=%s nearest=%zu",
+                  rclcpp::Time(saved.path.header.stamp, clock_type).seconds(),
+                  is_active_source ? "active" : "standby", nearest);
+    publishPrefix(std::move(retained), end);
     return true;
+  }
+
+  void publishPrefix(Plan plan, std::size_t end) {
+    last_successful_plan_ = plan;
+    plan.path.poses.resize(end);
+    active_prefix_end_ = end;
+    active_plan_ = std::move(plan);
+    controller_completed_ = false;
+    plan_pub_->publish(active_plan_);
+    state("ACTIVE");
   }
   // Measure continuous solver failure in sensor time. Repeated timer ticks on
   // the same cloud do not spend the retry budget.
@@ -287,11 +386,11 @@ class LocalPlanner : public rclcpp::Node {
   }
   void recordSolverInput(const Eigen::Vector3d &start, const Eigen::Vector3d &start_velocity,
                          const std::vector<Eigen::Vector3d> &reference,
-                         const std::vector<ego_planner::ObstacleInfo> &obstacles, bool planned, bool terminal = false) {
+                         const std::vector<ego_planner::ObstacleInfo> &obstacles, bool planned, bool force_snapshot = false) {
     ++planning_attempt_;
     // Opt-in exact solver inputs for source-parity replay. Exponential sampling
-    // limits repeated failures; retain every solution to diagnose plan handovers.
-    if (!debug_input_directory_.empty() && (planned || terminal || (planning_attempt_ & (planning_attempt_ - 1)) == 0)) {
+    // limits repeated failures; retain every solution and handover to diagnose execution.
+    if (!debug_input_directory_.empty() && (planned || force_snapshot || (planning_attempt_ & (planning_attempt_ - 1)) == 0)) {
       const auto file = std::filesystem::path(debug_input_directory_) /
                         ("attempt_" + std::to_string(planning_attempt_) + ".txt");
       std::ofstream output(file);
@@ -425,31 +524,22 @@ class LocalPlanner : public rclcpp::Node {
         velocity_xy * (std::max(0.0, now().seconds() - last_odom_) + kPlanningPeriod +
                        velocity_xy.norm() / (2.0 * max_acceleration_));
     if (!planner_.occupied(start.x(), start.y()) && !planner_.segmentFree(start.head<2>(), stop)) {
-      active_plan_ = Plan{};
-      last_successful_plan_ = Plan{};
-      needs_replan_ = true;
+      // BLOCKED freezes the PID clock. Recheck the retained path as soon as
+      // braking clears so a transient stop does not replace a valid route.
       state("BLOCKED");
       return;
     }
-    // Upstream develop replans on collision, exhausted reference, or a new
-    // goal. Republishing a newly fitted spline every timer tick restarts the
-    // controller reference and is not equivalent to executing that spline.
-    if (!needs_replan_ && !active_plan_.path.poses.empty()) {
-      std::size_t nearest = 0;
-      const auto end = safePrefixEnd(active_plan_, start, &nearest);
-      // Upstream triggers on a short trajectory (ten 0.1 s samples). Use
-      // the remaining timed prefix so a long safe plan can keep executing.
-      const auto &poses = active_plan_.path.poses;
-      const auto clock_type = get_clock()->get_clock_type();
-      const auto progress = rclcpp::Time(poses[nearest].header.stamp, clock_type);
-      const double remaining_time = (rclcpp::Time(poses.back().header.stamp, clock_type) - progress).seconds();
-      if (end == active_plan_.path.poses.size() && end > nearest + 1 &&
-          (remaining_time >= 0.9 || (goal - start).norm() <= 1.0)) {
-        state("ACTIVE");
-        return;
-      }
-      // A newly occupied suffix triggers replanning in this cycle. The
-      // measured safe prefix remains available if the optimizer fails.
+    const auto execution = executionState(start);
+    // Upstream checks its last solved spline in full, including the part
+    // beyond the executable prefix. A new fit does not revoke permission
+    // to finish the current collision-checked Go2 path.
+    const bool following = execution == Execution::following;
+    if (following && collision_samples_.size() >= 10 &&
+        std::none_of(collision_samples_.begin(), collision_samples_.end(), [&](const auto &point) {
+          return planner_.occupied(point.x(), point.y());
+        })) {
+      state("ACTIVE");
+      return;
     }
     if (!use_reference_path_ && route_.empty())
       route_ = {start, goal};
@@ -458,21 +548,50 @@ class LocalPlanner : public rclcpp::Node {
       return;
     }
     auto reference = routeReference(start);
-    state("REPLANNING");
+    if (execution == Execution::obstructed)
+      state("BLOCKED");
     Plan out;
     std::size_t end = 0;
     // parameterizeToBspline needs at least four input points.
     const bool planned = reference.size() >= 4 &&
         planner_.plan(start, start_velocity, start_acceleration, reference.back(), reference);
     if (planned) {
+      auto spline = planner_.trajectory();
+      const double duration = spline.getTimeSum();
+      collision_samples_.clear();
+      for (double t = 0.0; t <= duration; t += 0.1)
+        collision_samples_.push_back(spline.evaluateDeBoorT(t).head<2>().cast<float>());
+    }
+    if (!debug_input_directory_.empty()) {
+      const char *reason = following ? "following" : execution == Execution::empty ? "empty" :
+                           execution == Execution::exhausted ? "exhausted" : "obstructed";
+      RCLCPP_INFO(get_logger(), "execution check: attempt=%zu path=%s solved=%d",
+                  planning_attempt_ + 1, reason, planned);
+    }
+    if (planned) {
       out = sampleSolution(p.z);
       alignPlanStart(out, start);
-      end = safePrefixEnd(out, start);
+      anchorExecutionStart(out, start);
     }
+    if (following) {
+      if (planned)
+        standby_plan_ = std::move(out);
+      failure_since_ = -1.0;
+      recordSolverInput(start, start_velocity, reference, obstacles, planned);
+      state("ACTIVE");
+      return;
+    }
+    if (planned)
+      end = safePrefixEnd(out, start);
     if (end == 0) {
-      const bool retained = retainSafePrefix(start);
+      const bool used_standby = resumePlan(standby_plan_, start, execution, false);
+      const bool retained = used_standby || resumePlan(last_successful_plan_, start, execution, true);
+      if (used_standby)
+        standby_plan_ = Plan{};
+      if (planned)
+        standby_plan_ = std::move(out);
       const bool terminal = !retained && retryBudgetExhausted();
-      recordSolverInput(start, start_velocity, reference, obstacles, planned, terminal);
+      recordSolverInput(start, start_velocity, reference, obstacles, planned, retained || terminal);
       if (retained) {
         failure_since_ = -1.0;
       } else if (terminal) {
@@ -485,17 +604,8 @@ class LocalPlanner : public rclcpp::Node {
     }
     failure_since_ = -1.0;
     recordSolverInput(start, start_velocity, reference, obstacles, true);
-    // The published prefix has already passed collision checking. Keep
-    // tracking it until the regular replan or until new observations
-    // invalidate it. Retrying immediately on an unpublished suffix
-    // restarts the timed trajectory at every timer tick.
-    needs_replan_ = false;
-    last_successful_plan_ = out;
-    out.path.poses.resize(end);
-    active_prefix_end_ = end;
-    active_plan_ = out;
-    plan_pub_->publish(out);
-    state("ACTIVE");
+    standby_plan_ = Plan{};
+    publishPrefix(std::move(out), end);
   }
 
 public:
@@ -552,8 +662,9 @@ public:
             goal_ = msg->path.poses.front();
             active_plan_ = Plan{};
             last_successful_plan_ = Plan{};
+            standby_plan_ = Plan{};
             route_.clear();
-            needs_replan_ = true;
+            controller_completed_ = false;
             have_goal_ = true;
             state("PLANNING");
             return;
@@ -578,8 +689,9 @@ public:
           route_ = std::move(points);
           active_plan_ = Plan{};
           last_successful_plan_ = Plan{};
+          standby_plan_ = Plan{};
           goal_ = msg->path.poses.back();
-          needs_replan_ = true;
+          controller_completed_ = false;
           have_goal_ = true;
           state("PLANNING");
         });
@@ -588,7 +700,7 @@ public:
         [this](nav_interfaces::msg::NavPlanStatus::ConstSharedPtr m) {
           if (have_goal_ && m->completed && m->task_id == task_.id() &&
               m->task_id == active_plan_.task_id && m->header == active_plan_.path.header)
-            needs_replan_ = true;
+            controller_completed_ = true;
         });
     cancel_sub_ = create_subscription<nav_interfaces::msg::NavStop>(
         "nav/stop", 10, [this](nav_interfaces::msg::NavStop::SharedPtr m) {
@@ -596,7 +708,8 @@ public:
             have_goal_ = false;
             active_plan_ = Plan{};
             last_successful_plan_ = Plan{};
-            needs_replan_ = true;
+            standby_plan_ = Plan{};
+            controller_completed_ = false;
           }
         });
     timer_ = rclcpp::create_timer(this, get_clock(), rclcpp::Duration::from_seconds(kPlanningPeriod),
