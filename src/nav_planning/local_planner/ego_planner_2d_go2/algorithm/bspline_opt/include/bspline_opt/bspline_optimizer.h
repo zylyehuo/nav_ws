@@ -129,7 +129,6 @@ namespace ego_planner
     Eigen::VectorXd best_variable_; //
     double min_cost_;               //
 
-    bool missing_path_intersection_ = false;
     ControlPoints cps_;
 
     /* cost function */

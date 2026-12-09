@@ -4,6 +4,36 @@
 namespace ego_planner
 {
 
+namespace
+{
+bool findPathIntersection(const std::vector<Eigen::Vector2d> &path,
+                          const Eigen::Vector2d &point, const Eigen::Vector2d &normal,
+                          Eigen::Vector2d &intersection)
+{
+  if (path.empty())
+    return false;
+
+  int index = static_cast<int>(path.size() / 2);
+  double value = (path[index] - point).dot(normal);
+  while (true)
+  {
+    const int previous = index;
+    const double previous_value = value;
+    index += value >= 0.0 ? -1 : 1;
+    if (index < 0 || index >= static_cast<int>(path.size()))
+      return false;
+
+    value = (path[index] - point).dot(normal);
+    if (value * previous_value <= 0.0 && (value != 0.0 || previous_value != 0.0))
+    {
+      const Eigen::Vector2d edge = path[index] - path[previous];
+      intersection = path[index] + edge * (normal.dot(point - path[index]) / normal.dot(edge));
+      return true;
+    }
+  }
+}
+}  // namespace
+
 void BsplineOptimizer::setParam(double max_velocity, double max_acceleration)
 {
 
@@ -40,7 +70,6 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
 
     if (flag_first_init)
     {
-      missing_path_intersection_ = false;
       cps_.clearance = dist0_;
       cps_.resize(init_points.cols());
       cps_.points = init_points;
@@ -198,43 +227,7 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
       for (int j = segment_ids[i].first + 1; j < segment_ids[i].second; ++j)
       {
         Eigen::Vector2d ctrl_pts_law(cps_.points.col(j + 1) - cps_.points.col(j - 1)), intersection_point;
-        // Do not reuse a previous control point's intersection flag.
-        bool intersection_found = false;
-        int Astar_id = a_star_pathes[i].size() / 2, last_Astar_id; // Let "Astar_id = id_of_the_most_far_away_Astar_point" will be better, but it needs more computation
-        double val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law), last_val = val;
-        while (Astar_id >= 0 && Astar_id < (int)a_star_pathes[i].size())
-        {
-          last_Astar_id = Astar_id;
-          last_val = val;
-
-          if (val >= 0)
-            --Astar_id;
-          else
-            ++Astar_id;
-
-          if (Astar_id < 0 || Astar_id >= static_cast<int>(a_star_pathes[i].size()))
-          {
-            missing_path_intersection_ = true;
-            break;
-          }
-          val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law);
-
-          if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
-          {
-            intersection_point =
-                a_star_pathes[i][Astar_id] +
-                ((a_star_pathes[i][Astar_id] - a_star_pathes[i][last_Astar_id]) *
-                 (ctrl_pts_law.dot(cps_.points.col(j) - a_star_pathes[i][Astar_id]) / ctrl_pts_law.dot(a_star_pathes[i][Astar_id] - a_star_pathes[i][last_Astar_id])) // = t
-                );
-
-            //cout << "i=" << i << " j=" << j << " Astar_id=" << Astar_id << " last_Astar_id=" << last_Astar_id << " intersection_point = " << intersection_point.transpose() << endl;
-
-            intersection_found = true;
-            break;
-          }
-        }
-
-        if (intersection_found)
+        if (findPathIntersection(a_star_pathes[i], cps_.points.col(j), ctrl_pts_law, intersection_point))
         {
           double length = (intersection_point - cps_.points.col(j)).norm();
           if (std::isfinite(length) && length > 1e-5)
@@ -263,42 +256,15 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
       {
         Eigen::Vector2d ctrl_pts_law(cps_.points.col(segment_ids[i].second) - cps_.points.col(segment_ids[i].first)), intersection_point;
         Eigen::Vector2d middle_point = (cps_.points.col(segment_ids[i].second) + cps_.points.col(segment_ids[i].first)) / 2;
-        int Astar_id = a_star_pathes[i].size() / 2, last_Astar_id; // Let "Astar_id = id_of_the_most_far_away_Astar_point" will be better, but it needs more computation
-        double val = (a_star_pathes[i][Astar_id] - middle_point).dot(ctrl_pts_law), last_val = val;
-        while (Astar_id >= 0 && Astar_id < (int)a_star_pathes[i].size())
+        if (findPathIntersection(a_star_pathes[i], middle_point, ctrl_pts_law, intersection_point))
         {
-          last_Astar_id = Astar_id;
-          last_val = val;
-
-          if (val >= 0)
-            --Astar_id;
-          else
-            ++Astar_id;
-
-          if (Astar_id < 0 || Astar_id >= static_cast<int>(a_star_pathes[i].size()))
+          if ((intersection_point - middle_point).norm() > 0.01) // 1cm.
           {
-            missing_path_intersection_ = true;
-            break;
-          }
-          val = (a_star_pathes[i][Astar_id] - middle_point).dot(ctrl_pts_law);
+            cps_.flag_temp[segment_ids[i].first] = true;
+            cps_.base_point[segment_ids[i].first].push_back(cps_.points.col(segment_ids[i].first));
+            cps_.direction[segment_ids[i].first].push_back((intersection_point - middle_point).normalized());
 
-          if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
-          {
-            intersection_point =
-                a_star_pathes[i][Astar_id] +
-                ((a_star_pathes[i][Astar_id] - a_star_pathes[i][last_Astar_id]) *
-                 (ctrl_pts_law.dot(middle_point - a_star_pathes[i][Astar_id]) / ctrl_pts_law.dot(a_star_pathes[i][Astar_id] - a_star_pathes[i][last_Astar_id])) // = t
-                );
-
-            if ((intersection_point - middle_point).norm() > 0.01) // 1cm.
-            {
-              cps_.flag_temp[segment_ids[i].first] = true;
-              cps_.base_point[segment_ids[i].first].push_back(cps_.points.col(segment_ids[i].first));
-              cps_.direction[segment_ids[i].first].push_back((intersection_point - middle_point).normalized());
-
-              got_intersection_id = segment_ids[i].first;
-            }
-            break;
+            got_intersection_id = segment_ids[i].first;
           }
         }
       }
@@ -333,7 +299,7 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
 int BsplineOptimizer::earlyExit(void *func_data, const double *x, const double *g, const double fx, const double xnorm, const double gnorm, const double step, int n, int k, int ls)
 {
   BsplineOptimizer *opt = reinterpret_cast<BsplineOptimizer *>(func_data);
-  return (opt->missing_path_intersection_ || opt->force_stop_type_ == STOP_FOR_ERROR || opt->force_stop_type_ == STOP_FOR_REBOUND);
+  return (opt->force_stop_type_ == STOP_FOR_ERROR || opt->force_stop_type_ == STOP_FOR_REBOUND);
 }
 
 double BsplineOptimizer::costFunctionRebound(void *func_data, const double *x, double *grad, const int n)
@@ -775,43 +741,7 @@ bool BsplineOptimizer::check_collision_and_rebound(void)
         for (int j = segment_ids[i].first + 1; j < segment_ids[i].second; ++j)
         {
           Eigen::Vector2d ctrl_pts_law(cps_.points.col(j + 1) - cps_.points.col(j - 1)), intersection_point;
-          // Do not reuse a previous control point's intersection flag.
-          bool intersection_found = false;
-          int Astar_id = a_star_pathes[i].size() / 2, last_Astar_id; // Let "Astar_id = id_of_the_most_far_away_Astar_point" will be better, but it needs more computation
-          double val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law), last_val = val;
-          while (Astar_id >= 0 && Astar_id < (int)a_star_pathes[i].size())
-          {
-            last_Astar_id = Astar_id;
-            last_val = val;
-
-            if (val >= 0)
-              --Astar_id;
-            else
-              ++Astar_id;
-
-            if (Astar_id < 0 || Astar_id >= static_cast<int>(a_star_pathes[i].size()))
-            {
-              missing_path_intersection_ = true;
-              break;
-            }
-            val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law);
-
-            // cout << val << endl;
-
-            if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
-            {
-              intersection_point =
-                  a_star_pathes[i][Astar_id] +
-                  ((a_star_pathes[i][Astar_id] - a_star_pathes[i][last_Astar_id]) *
-                   (ctrl_pts_law.dot(cps_.points.col(j) - a_star_pathes[i][Astar_id]) / ctrl_pts_law.dot(a_star_pathes[i][Astar_id] - a_star_pathes[i][last_Astar_id])) // = t
-                  );
-
-              intersection_found = true;
-              break;
-            }
-          }
-
-          if (intersection_found)
+          if (findPathIntersection(a_star_pathes[i], cps_.points.col(j), ctrl_pts_law, intersection_point))
           {
             double length = (intersection_point - cps_.points.col(j)).norm();
             if (std::isfinite(length) && length > 1e-5)
@@ -867,12 +797,7 @@ bool BsplineOptimizer::check_collision_and_rebound(void)
 bool BsplineOptimizer::BsplineOptimizeTrajRebound(Eigen::MatrixXd &optimal_points, double ts)
 {
   setBsplineInterval(ts);
-  // A missing intersection has no defined upstream avoidance direction.
-  // Reject the candidate instead of executing a partially constrained fit.
-  if (missing_path_intersection_)
-    return false;
-  const bool solved = rebound_optimize();
-  if (!solved || missing_path_intersection_)
+  if (!rebound_optimize())
     return false;
   optimal_points = cps_.points; // 输出 2D 控制点
   return true;

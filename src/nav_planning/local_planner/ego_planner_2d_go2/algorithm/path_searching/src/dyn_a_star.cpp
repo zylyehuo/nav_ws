@@ -91,39 +91,20 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector2d start_pt, Vector2d en
     if (!Coord2Index(start_pt, start_idx) || !Coord2Index(end_pt, end_idx))
         return false;
 
-    // Bound the upstream endpoint adjustment: when both endpoints lie in the
-    // same occupied region, stepping towards one another can oscillate forever.
-    int endpoint_adjustments = 0;
-    const int max_endpoint_adjustments = 100;  // Upstream develop bound.
-    // Preserve the 2-D upstream search direction and reject exhausted adjustments.
-    if (checkOccupancy(Index2Coord(start_idx)))
+    // Upstream caps displacement attempts, then lets A* evaluate the resulting
+    // indices. These are obstacle-guide endpoints, not commanded robot poses.
+    constexpr int max_adjustments = 100;
+    for (int i = 0; i < max_adjustments && checkOccupancy(Index2Coord(start_idx)); ++i)
     {
-        do
-        {
-            if (++endpoint_adjustments > max_endpoint_adjustments ||
-                (end_pt - start_pt).squaredNorm() < 1e-12)
-                return false;
-            Vector2d dir = (end_pt - start_pt).normalized();
-            start_pt += dir * step_size_;
-            if (!Coord2Index(start_pt, start_idx))
-                return false;
-        } while (checkOccupancy(Index2Coord(start_idx)));
+        start_pt += (end_pt - start_pt).normalized() * step_size_;
+        if (!Coord2Index(start_pt, start_idx))
+            return false;
     }
-
-    endpoint_adjustments = 0;
-    // Adjust the other endpoint towards the updated start (upstream develop).
-    if (checkOccupancy(Index2Coord(end_idx)))
+    for (int i = 0; i < max_adjustments && checkOccupancy(Index2Coord(end_idx)); ++i)
     {
-        do
-        {
-            if (++endpoint_adjustments > max_endpoint_adjustments ||
-                (end_pt - start_pt).squaredNorm() < 1e-12)
-                return false;
-            Vector2d dir = (start_pt - end_pt).normalized();
-            end_pt += dir * step_size_;
-            if (!Coord2Index(end_pt, end_idx))
-                return false;
-        } while (checkOccupancy(Index2Coord(end_idx)));
+        end_pt += (start_pt - end_pt).normalized() * step_size_;
+        if (!Coord2Index(end_pt, end_idx))
+            return false;
     }
 
     std::cout << "[ConvertToIndexAndAdjustStartEndPoints] start_pt = " << start_pt << " end_pt =" << end_pt << std::endl;
