@@ -52,6 +52,7 @@ class LocalPlanner : public rclcpp::Node {
   static constexpr double kReferenceSpacing = 0.3;
   static constexpr double kPlanningPeriod = 0.05;
   static constexpr double kObservationRadius = 10.0;
+  static constexpr double kGoalTolerance = 0.15;
   // The upstream route publisher stores XY as floats. It counts samples per
   // segment and puts the last sample exactly at the segment endpoint.
   static std::vector<Eigen::Vector3d> sampleInputRoute(const std::vector<Eigen::Vector3d> &path) {
@@ -106,8 +107,13 @@ class LocalPlanner : public rclcpp::Node {
     std::vector<Eigen::Vector3d> vertices{start};
     vertices.insert(vertices.end(), nearest, sampled.end());
     auto reference = sampleInputRoute(vertices);
-    if (use_reference_path_ && reference.size() < 2)
+    // The two sampling passes can discard every short terminal edge.
+    // Preserve the endpoint and enough fitting points for a cubic spline.
+    if (reference.size() < 5) {
+      if (!use_reference_path_)
+        vertices = {start, input.back()};
       reference = discretize(vertices);
+    }
     if (!use_reference_path_ && horizon_ > 0.0) {
       double length = 0.0;
       for (std::size_t i = 1; i < reference.size(); ++i) {
@@ -120,6 +126,16 @@ class LocalPlanner : public rclcpp::Node {
     }
     if (reference.size() > 50)
       reference.resize(50);
+    while (reference.size() >= 2 && reference.size() < 5) {
+      std::size_t longest = 1;
+      for (std::size_t i = 2; i < reference.size(); ++i) {
+        if ((reference[i] - reference[i - 1]).squaredNorm() >
+            (reference[longest] - reference[longest - 1]).squaredNorm())
+          longest = i;
+      }
+      const Eigen::Vector3d middle = (reference[longest - 1] + reference[longest]) * 0.5;
+      reference.insert(reference.begin() + longest, middle);
+    }
     return reference;
   }
   Plan sampleSolution(double height) {
@@ -268,7 +284,11 @@ class LocalPlanner : public rclcpp::Node {
       previous = point;
     }
     // Do not announce goal completion at a temporary safe-prefix endpoint.
-    if (end <= nearest + 1 || remaining < 0.15)
+    const auto &last = poses.back().pose.position;
+    const auto &goal = goal_.pose.position;
+    const bool reaches_goal = end == poses.size() &&
+        std::hypot(last.x - goal.x, last.y - goal.y) < kGoalTolerance;
+    if (end <= nearest + 1 || (remaining < kGoalTolerance && !reaches_goal))
       return 0;
     return end;
   }
@@ -288,7 +308,7 @@ class LocalPlanner : public rclcpp::Node {
       return Execution::following;
     const auto &last = poses.back().pose.position;
     if (end == 0 && (nearest + 1 == poses.size() ||
-        std::hypot(last.x - start.x(), last.y - start.y()) < 0.15))
+        std::hypot(last.x - start.x(), last.y - start.y()) < kGoalTolerance))
       return Execution::exhausted;
     return Execution::obstructed;
   }
@@ -419,7 +439,7 @@ class LocalPlanner : public rclcpp::Node {
     }
     auto &p = odom_.pose.pose.position;
     Eigen::Vector3d start(p.x, p.y, 0), goal(goal_.pose.position.x, goal_.pose.position.y, 0);
-    if (std::hypot((goal - start).norm(), goal_.pose.position.z - p.z) < 0.15) {
+    if (std::hypot((goal - start).norm(), goal_.pose.position.z - p.z) < kGoalTolerance) {
       have_goal_ = false;
       state("TRAJECTORY_FINISHED");
       return;
