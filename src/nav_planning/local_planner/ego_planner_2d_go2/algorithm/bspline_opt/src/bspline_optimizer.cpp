@@ -927,8 +927,10 @@ bool BsplineOptimizer::rebound_optimize()
     lbfgs_params.g_epsilon = 0.001;
 
     int result = lbfgs::lbfgs_optimize(variable_num_, q, &final_cost, BsplineOptimizer::costFunctionRebound, NULL, BsplineOptimizer::earlyExit, this, &lbfgs_params);
-    // Line-search failure rolls q back without updating the cost callback cache.
-    memcpy(cps_.points.data() + 2 * start_id, q, variable_num_ * sizeof(q[0]));
+    // A rebound cancellation builds obstacle constraints on the callback's
+    // control points. Restart from that iterate, as the upstream planner does.
+    if (result != lbfgs::LBFGSERR_CANCELED)
+      memcpy(cps_.points.data() + 2 * start_id, q, variable_num_ * sizeof(q[0]));
     std::cout << "result =" << result << std::endl;
 
     if (result == lbfgs::LBFGS_CONVERGENCE ||

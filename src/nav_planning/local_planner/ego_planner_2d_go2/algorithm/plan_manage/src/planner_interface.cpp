@@ -149,17 +149,6 @@ namespace ego_planner
             std::cout << "轨迹优化器优化成功！"  << std::endl;
         }
 
-        // Initialize rebound from the upstream least-squares spline. Enforce
-        // measured p/v/a on the execution spline after solving; the adapter
-        // checks this geometry on the current grid before publication.
-        const Eigen::Vector2d start_position = start_pt.head<2>();
-        const Eigen::Vector2d velocity_step = start_vel.head<2>() * ts;
-        const Eigen::Vector2d acceleration_step = start_acc.head<2>() * ts * ts;
-        ctrl_pts_2d.col(0) = start_position - velocity_step + acceleration_step / 3.0;
-        ctrl_pts_2d.col(1) = start_position - acceleration_step / 6.0;
-        ctrl_pts_2d.col(2) = start_position + velocity_step + acceleration_step / 3.0;
-
-
         ctrl_pts_3d = bspline_optimizer_rebound_->convert2DTo3D(ctrl_pts_2d);
         /*** STEP 3: REFINE(RE-ALLOCATE TIME) IF NECESSARY ***/
         UniformBspline pos = UniformBspline(ctrl_pts_3d, 3, ts);
