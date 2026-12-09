@@ -50,6 +50,26 @@ class LocalPlanner : public rclcpp::Node {
   // shorter segments and the second pass cannot increase their spacing.
   static constexpr double kReferenceSpacing = 0.3;
   static constexpr double kObservationRadius = 10.0;
+  // The upstream route publisher stores XY as floats. It counts samples per
+  // segment and puts the last sample exactly at the segment endpoint.
+  static std::vector<Eigen::Vector3d> sampleInputRoute(const std::vector<Eigen::Vector3d> &path) {
+    const Eigen::Vector2f first = path.front().head<2>().cast<float>();
+    std::vector<Eigen::Vector3d> samples{{first.x(), first.y(), 0.0}};
+    for (std::size_t i = 1; i < path.size(); ++i) {
+      const Eigen::Vector2f a = path[i - 1].head<2>().cast<float>();
+      const Eigen::Vector2f b = path[i].head<2>().cast<float>();
+      const Eigen::Vector2f delta = b - a;
+      const double length = delta.cast<double>().norm();
+      const int count = static_cast<int>(length / kReferenceSpacing);
+      for (int j = 1; j <= count; ++j) {
+        const double ratio = j == count ? 1.0 : j * kReferenceSpacing / length;
+        const Eigen::Vector2f point = (a.cast<double>() + ratio * delta.cast<double>()).cast<float>();
+        samples.emplace_back(point.x(), point.y(), 0.0);
+      }
+    }
+    return samples;
+  }
+
   static std::vector<Eigen::Vector3d> discretize(const std::vector<Eigen::Vector3d> &path) {
     if (path.empty())
       return {};
@@ -71,14 +91,16 @@ class LocalPlanner : public rclcpp::Node {
     return result;
   }
 
-
-  std::vector<Eigen::Vector3d> routeReference(const Eigen::Vector3d &start, bool direct = false) {
+  std::vector<Eigen::Vector3d> routeReference(const Eigen::Vector3d &start, bool use_goal_guide = false) {
     std::vector<Eigen::Vector3d> vertices{start};
-    if (use_reference_path_) {
-      const auto sampled = discretize(route_);
-      const Eigen::Vector3d body(start.x(), start.y(), odom_.pose.pose.position.z);
+    if (!use_goal_guide) {
+      auto sampled = sampleInputRoute(route_);
+      // Dense framework routes can consist entirely of sub-interval edges.
+      if ((sampled.back().head<2>() - route_.back().head<2>()).norm() > 1e-4)
+        sampled = discretize(route_);
+      const Eigen::Vector2d body = start.head<2>();
       const auto nearest = std::min_element(sampled.begin(), sampled.end(), [&](const auto &a, const auto &b) {
-        return (a - body).squaredNorm() < (b - body).squaredNorm();
+        return (a.template head<2>() - body).squaredNorm() < (b.template head<2>() - body).squaredNorm();
       });
       for (auto it = nearest; it != sampled.end(); ++it)
         vertices.emplace_back(it->x(), it->y(), 0.0);
@@ -86,7 +108,7 @@ class LocalPlanner : public rclcpp::Node {
       const Eigen::Vector3d goal(route_.back().x(), route_.back().y(), 0.0);
       // The vehicle demo retains its input route between optimizations. For
       // a single goal, retain the visible guide until it ends or is blocked.
-      if (!direct && !point_guide_.empty()) {
+      if (!point_guide_.empty()) {
         auto nearest = std::min_element(point_guide_.begin(), point_guide_.end(),
             [&](const auto &a, const auto &b) { return (a-start).squaredNorm() < (b-start).squaredNorm(); });
         point_guide_.erase(point_guide_.begin(), nearest);
@@ -99,8 +121,8 @@ class LocalPlanner : public rclcpp::Node {
           previous = p.head<2>();
         }
       }
-      if (!direct && (point_guide_.empty() ||
-          ((point_guide_.back()-start).norm() < horizon_ && (point_guide_.back()-goal).norm() > resolution_))) {
+      if (point_guide_.empty() ||
+          ((point_guide_.back()-start).norm() < horizon_ && (point_guide_.back()-goal).norm() > resolution_)) {
         point_guide_.clear();
         const auto line = discretize({start, goal});
         const auto end = std::find_if(line.rbegin(), line.rend(), [&](const Eigen::Vector3d &p) {
@@ -130,15 +152,23 @@ class LocalPlanner : public rclcpp::Node {
           }
         }
       }
-      if (!direct && !point_guide_.empty())
+      if (!point_guide_.empty())
         vertices.insert(vertices.end(), point_guide_.begin(), point_guide_.end());
       else
         vertices.push_back(goal);
     }
-    auto reference = discretize(vertices);
+    auto reference = use_goal_guide ? discretize(vertices) : sampleInputRoute(vertices);
+    if (reference.size() < 2)
+      reference = discretize(vertices);
     if (!use_reference_path_) {
-      const auto limit = static_cast<std::size_t>(std::ceil(horizon_ / kReferenceSpacing)) + 1;
-      if (reference.size() > limit) reference.resize(limit);
+      double length = 0.0;
+      for (std::size_t i = 1; i < reference.size(); ++i) {
+        length += (reference[i] - reference[i - 1]).norm();
+        if (length > horizon_ && i >= 2) {
+          reference.resize(i);
+          break;
+        }
+      }
     }
     if (reference.size() > 50)
       reference.resize(50);
@@ -154,6 +184,43 @@ class LocalPlanner : public rclcpp::Node {
     }
     return reference;
   }
+  Plan sampleSolution(double height) {
+    auto spline = planner_.trajectory();
+    Plan out;
+    out.task_id = task_.id();
+    // Carry spline sample times into NavPlan. Projecting the body onto an
+    // untimed curve can pin progress at a millimetre-scale initial cusp.
+    // Uniform time dilation satisfies velocity and acceleration bounds
+    // without displacing any collision-checked spline point.
+    // The common controller limits planar norms, while EGO tests each axis.
+    // Derivative splines stay within the convex hull of their control points.
+    auto velocity_spline = spline.getDerivative();
+    const auto acceleration = velocity_spline.getDerivative().getControlPoint();
+    const double speed_bound = velocity_spline.getControlPoint().topRows(2).colwise().norm().maxCoeff();
+    const double acceleration_bound = acceleration.topRows(2).colwise().norm().maxCoeff();
+    const double time_scale = std::max({1.0, speed_bound / vmax_,
+                                        std::sqrt(acceleration_bound / max_acceleration_)});
+    out.representation = Plan::PATH;
+    out.path.header.frame_id = frame_;
+    const auto epoch = now();
+    out.path.header.stamp = epoch;
+    const double duration = spline.getTimeSum();
+    const int intervals = std::max(1, static_cast<int>(std::ceil(duration / 0.05)));
+    for (int i = 0; i <= intervals; ++i) {
+      const double t = duration * i / intervals;
+      auto point = spline.evaluateDeBoorT(t);
+      geometry_msgs::msg::PoseStamped ps;
+      ps.header = out.path.header;
+      ps.header.stamp = epoch + rclcpp::Duration::from_seconds(time_scale * t);
+      ps.pose.position.x = point.x();
+      ps.pose.position.y = point.y();
+      ps.pose.position.z = height;
+      ps.pose.orientation.w = 1;
+      out.path.poses.push_back(ps);
+    }
+    return out;
+  }
+
   // Check every edge from the measured pose against the current planning grid.
   // The optimizer can return a curve whose distant portion is occupied.
   std::size_t safePrefixEnd(const Plan &plan, const Eigen::Vector3d &start,
@@ -308,9 +375,9 @@ class LocalPlanner : public rclcpp::Node {
     start_velocity.z() = 0.0;
     const Eigen::Vector3d start_acceleration = Eigen::Vector3d::Zero();
     ego_planner::PathPoint pose{};
-    // Keep cell centres fixed in the localization frame as the window rolls.
-    pose.x = resolution_ * std::round(p.x / resolution_);
-    pose.y = resolution_ * std::round(p.y / resolution_);
+    // Upstream centres the rolling grid on the current vehicle pose.
+    pose.x = p.x;
+    pose.y = p.y;
     planner_.setGridMap(pose);
     planner_.resetMap();
     std::vector<ego_planner::ObstacleInfo> obstacles;
@@ -405,74 +472,34 @@ class LocalPlanner : public rclcpp::Node {
       state("BLOCKED");
       return;
     }
-    const Eigen::Vector3d target = reference.back();
     state("REPLANNING");
-    bool planned = planner_.plan(start, start_velocity, start_acceleration, target, reference);
-    if (!planned && !use_reference_path_) {
+    Plan out;
+    std::size_t end = 0;
+    auto solve = [&]() {
+      if (!planner_.plan(start, start_velocity, start_acceleration, reference.back(), reference))
+        return false;
+      out = sampleSolution(p.z);
+      end = safePrefixEnd(out, start);
+      return true;
+    };
+    bool planned = solve();
+    if (end == 0 && !use_reference_path_) {
       auto guide = routeReference(start, true);
       if (guide.size() >= 5 && guide != reference) {
+        recordSolverInput(start, start_velocity, reference, obstacles, planned);
         reference = std::move(guide);
-        planned = planner_.plan(start, start_velocity, start_acceleration, reference.back(), reference);
+        planned = solve();
       }
     }
-    if (!planned) {
+    if (end == 0) {
       const bool retained = retainSafePrefix(start);
       const bool terminal = !retained && retryBudgetExhausted();
-      recordSolverInput(start, start_velocity, reference, obstacles, false, terminal);
+      recordSolverInput(start, start_velocity, reference, obstacles, planned, terminal);
       if (retained) {
         failure_since_ = -1.0;
       } else if (terminal) {
         have_goal_ = false;
         state("FAILED: solver exhausted retries without an executable path");
-      } else {
-        state("BLOCKED");
-      }
-      return;
-    }
-
-    auto spline = planner_.trajectory();
-    Plan out;
-    out.task_id = task_.id();
-    // Carry spline sample times into NavPlan. Projecting the body onto an
-    // untimed curve can pin progress at a millimetre-scale initial cusp.
-    // Uniform time dilation satisfies velocity and acceleration bounds
-    // without displacing any collision-checked spline point.
-    // The common controller limits planar norms, while EGO tests each axis.
-    // Derivative splines stay within the convex hull of their control points.
-    auto velocity_spline = spline.getDerivative();
-    const auto acceleration = velocity_spline.getDerivative().getControlPoint();
-    const double speed_bound = velocity_spline.getControlPoint().topRows(2).colwise().norm().maxCoeff();
-    const double acceleration_bound = acceleration.topRows(2).colwise().norm().maxCoeff();
-    const double time_scale = std::max({1.0, speed_bound / vmax_,
-                                        std::sqrt(acceleration_bound / max_acceleration_)});
-    out.representation = Plan::PATH;
-    out.path.header.frame_id = frame_;
-    const auto epoch = now();
-    out.path.header.stamp = epoch;
-    const double duration = spline.getTimeSum();
-    const int intervals = std::max(1, static_cast<int>(std::ceil(duration / 0.05)));
-    for (int i = 0; i <= intervals; ++i) {
-      const double t = duration * i / intervals;
-      auto point = spline.evaluateDeBoorT(t);
-      geometry_msgs::msg::PoseStamped ps;
-      ps.header = out.path.header;
-      ps.header.stamp = epoch + rclcpp::Duration::from_seconds(time_scale * t);
-      ps.pose.position.x = point.x();
-      ps.pose.position.y = point.y();
-      ps.pose.position.z = p.z;
-      ps.pose.orientation.w = 1;
-      out.path.poses.push_back(ps);
-    }
-    const auto end = safePrefixEnd(out, start);
-    if (end == 0) {
-      const bool retained = retainSafePrefix(start);
-      const bool terminal = !retained && retryBudgetExhausted();
-      recordSolverInput(start, start_velocity, reference, obstacles, true, terminal);
-      if (retained) {
-        failure_since_ = -1.0;
-      } else if (terminal) {
-        have_goal_ = false;
-        state("FAILED: optimized path has no executable prefix");
       } else {
         state("BLOCKED");
       }
