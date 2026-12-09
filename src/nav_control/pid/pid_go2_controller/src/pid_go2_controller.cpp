@@ -1,3 +1,4 @@
+#include <stdexcept>
 #include <nav_interfaces/msg/nav_stop.hpp>
 #include <nav_interfaces/msg/nav_plan_status.hpp>
 #include <nav_interfaces/task_gate.hpp>
@@ -29,6 +30,9 @@ class ClosedLoopController : public rclcpp::Node {
 public:
   ClosedLoopController() : Node("pid_go2_controller") {
     time_forward_ = declare_parameter<double>("time_forward", 0.8);
+    heading_preview_distance_ = declare_parameter<double>("heading_preview_distance", 0.0);
+    if (!std::isfinite(heading_preview_distance_) || heading_preview_distance_ < 0.0)
+      throw std::invalid_argument("heading_preview_distance must be finite and nonnegative");
     heading_error_threshold_ = declare_parameter<double>("heading_error_threshold", 0.8);
     kp_pos_ = declare_parameter<double>("kp_pos", 0.8);
     kp_pos_path_ = declare_parameter<double>("kp_pos_path", 0.8);
@@ -103,6 +107,21 @@ private:
           std::clamp((t_cur - path_times_[i]) / (path_times_[i + 1] - path_times_[i]), 0.0, 1.0);
       return normalizeAngle(path_yaws_[i] +
                             ratio * normalizeAngle(path_yaws_[i + 1] - path_yaws_[i]));
+    }
+    // A timed XY path may traverse a tight cusp very slowly. A spatial
+    // preview keeps the body pointed along the route beyond that cusp.
+    if (!spline_input_ && !geometric_path_ && heading_preview_distance_ > 0.0) {
+      const double distance_squared = heading_preview_distance_ * heading_preview_distance_;
+      const auto segment = pathSegment(t_cur);
+      Eigen::Vector2d direction = Eigen::Vector2d::Zero();
+      for (std::size_t i = segment + 1; i < path_points_.size(); ++i) {
+        direction = (path_points_[i] - pos_des).head<2>();
+        if (direction.squaredNorm() >= distance_squared)
+          break;
+      }
+      // A truncated path can end inside the preview distance. Use its
+      // remaining chord, and hold the measured yaw at the endpoint.
+      return direction.squaredNorm() < 1e-4 ? odom_yaw_ : std::atan2(direction.y(), direction.x());
     }
     // Untimed path coordinates use distance/max_vx, not execution time.
     // Convert the time preview using the speed scheduled on this curve.
@@ -707,7 +726,7 @@ private:
   double exec_time_{0.0};
   rclcpp::Time last_update_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Time scheduled_start_time_{0, 0, RCL_ROS_TIME};
-  double time_forward_, heading_error_threshold_, kp_pos_, kp_pos_path_, kp_yaw_;
+  double time_forward_, heading_preview_distance_, heading_error_threshold_, kp_pos_, kp_pos_path_, kp_yaw_;
   double max_vx_, max_vy_, max_vyaw_, finish_dist_;
   double max_acceleration_;
   Eigen::Vector2d last_command_world_{Eigen::Vector2d::Zero()};

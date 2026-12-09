@@ -2,7 +2,7 @@
   ros__parameters:
     max_velocity: 1.5
     max_acceleration: 1.0
-    planning_horizon: 4.0  # 与同框架 EGO-3D 的局部目标视距一致，单位为米
+    planning_horizon: 0.0  # 单点模式：0 沿用上游最多 50 个参考点；正值以米限制参考弧长
     map_size: 50.0
     resolution: 0.1
     inflation_radius: 0.3  # Go2 平地局部栅格的硬膨胀半径（米）

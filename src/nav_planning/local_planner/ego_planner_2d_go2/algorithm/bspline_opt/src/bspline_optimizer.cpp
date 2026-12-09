@@ -40,6 +40,7 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
 
     if (flag_first_init)
     {
+      missing_path_intersection_ = false;
       cps_.clearance = dist0_;
       cps_.resize(init_points.cols());
       cps_.points = init_points;
@@ -212,8 +213,11 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
             ++Astar_id;
 
           if (Astar_id < 0 || Astar_id >= static_cast<int>(a_star_pathes[i].size()))
-              break;
-            val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law);
+          {
+            missing_path_intersection_ = true;
+            break;
+          }
+          val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law);
 
           if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
           {
@@ -272,8 +276,11 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
             ++Astar_id;
 
           if (Astar_id < 0 || Astar_id >= static_cast<int>(a_star_pathes[i].size()))
-              break;
-            val = (a_star_pathes[i][Astar_id] - middle_point).dot(ctrl_pts_law);
+          {
+            missing_path_intersection_ = true;
+            break;
+          }
+          val = (a_star_pathes[i][Astar_id] - middle_point).dot(ctrl_pts_law);
 
           if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
           {
@@ -326,7 +333,7 @@ std::vector<std::vector<Eigen::Vector2d>> BsplineOptimizer::initControlPoints(Ei
 int BsplineOptimizer::earlyExit(void *func_data, const double *x, const double *g, const double fx, const double xnorm, const double gnorm, const double step, int n, int k, int ls)
 {
   BsplineOptimizer *opt = reinterpret_cast<BsplineOptimizer *>(func_data);
-  return (opt->force_stop_type_ == STOP_FOR_ERROR || opt->force_stop_type_ == STOP_FOR_REBOUND);
+  return (opt->missing_path_intersection_ || opt->force_stop_type_ == STOP_FOR_ERROR || opt->force_stop_type_ == STOP_FOR_REBOUND);
 }
 
 double BsplineOptimizer::costFunctionRebound(void *func_data, const double *x, double *grad, const int n)
@@ -783,7 +790,10 @@ bool BsplineOptimizer::check_collision_and_rebound(void)
               ++Astar_id;
 
             if (Astar_id < 0 || Astar_id >= static_cast<int>(a_star_pathes[i].size()))
+            {
+              missing_path_intersection_ = true;
               break;
+            }
             val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law);
 
             // cout << val << endl;
@@ -857,9 +867,15 @@ bool BsplineOptimizer::check_collision_and_rebound(void)
 bool BsplineOptimizer::BsplineOptimizeTrajRebound(Eigen::MatrixXd &optimal_points, double ts)
 {
   setBsplineInterval(ts);
-  bool flag_success = rebound_optimize();
+  // A missing intersection has no defined upstream avoidance direction.
+  // Reject the candidate instead of executing a partially constrained fit.
+  if (missing_path_intersection_)
+    return false;
+  const bool solved = rebound_optimize();
+  if (!solved || missing_path_intersection_)
+    return false;
   optimal_points = cps_.points; // 输出 2D 控制点
-  return flag_success;
+  return true;
 }
 
 bool BsplineOptimizer::BsplineOptimizeTrajRefine(const Eigen::MatrixXd &init_points, const double ts, Eigen::MatrixXd &optimal_points)

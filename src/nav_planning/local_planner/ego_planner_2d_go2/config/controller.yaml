@@ -1,4 +1,5 @@
 # Use the common timed-trajectory gains and the EGO-3D endpoint tolerance.
 pid_go2_controller:
   ros__parameters:
+    heading_preview_distance: 1.0  # 米；按二维上游车辆的空间前瞻距离选取机身朝向
     finish_dist: 0.05
