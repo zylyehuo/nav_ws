@@ -1,8 +1,16 @@
-step1：在工作空间下执行 ./build.sh
+## 构建 CT-LIO
+
+从桌面新开一个终端，仅加载 ROS 2 Humble。CT-LIO 自带 Livox 驱动，请在这个终端编译，另开终端加载 `install/setup.bash` 并运行节点。colcon 会把构建终端中已加载的工作空间记录到生成的 setup 脚本中。
+
+首次构建
 
 ```bash
+cd ~/nav_ws/src/nav_mapping/ct_lio
+source /opt/ros/humble/setup.bash
 ./build.sh
 ```
+
+首次构建完成后，在同一构建终端执行 `colcon build` 即可增量编译。
 
 【note1：适用 Ubuntu 22.04 x86_64 + ROS 2 Humble desktop。正常使用不需要删除文件或修改路径，直接运行 build.sh 即可。】
 
