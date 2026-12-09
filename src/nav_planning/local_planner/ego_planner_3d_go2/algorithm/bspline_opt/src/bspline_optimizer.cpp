@@ -1579,8 +1579,6 @@ namespace ego_planner
       t1 = rclcpp::Clock(RCL_STEADY_TIME).now();
       // 执行优化
       int result = lbfgs::lbfgs_optimize(variable_num_, q, &final_cost, BsplineOptimizer::costFunctionRebound, NULL, BsplineOptimizer::earlyExit, this, &lbfgs_params);
-      // Line-search failure rolls q back without updating the cost callback cache.
-      memcpy(cps_.points.data() + 3 * start_id, q, variable_num_ * sizeof(q[0]));
       t2 = rclcpp::Clock(RCL_STEADY_TIME).now();
       double time_ms = (t2 - t1).seconds() * 1000;
       double total_time_ms = (t2 - t0).seconds() * 1000;
@@ -1749,8 +1747,6 @@ namespace ego_planner
       lbfgs_params.g_epsilon = 0.001;
 
       int result = lbfgs::lbfgs_optimize(variable_num_, q, &final_cost, BsplineOptimizer::costFunctionRefine, NULL, NULL, this, &lbfgs_params);
-      // Line-search failure rolls q back without updating the cost callback cache.
-      memcpy(cps_.points.data() + 3 * start_id, q, variable_num_ * sizeof(q[0]));
       if (result == lbfgs::LBFGS_CONVERGENCE ||
           result == lbfgs::LBFGSERR_MAXIMUMITERATION ||
           result == lbfgs::LBFGS_ALREADY_MINIMIZED ||
