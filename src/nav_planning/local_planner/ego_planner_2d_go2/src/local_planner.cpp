@@ -238,8 +238,8 @@ class LocalPlanner : public rclcpp::Node {
                          const std::vector<ego_planner::ObstacleInfo> &obstacles, bool planned, bool terminal = false) {
     ++planning_attempt_;
     // Opt-in exact solver inputs for source-parity replay. Exponential sampling
-    // bounds disk traffic; normal operation performs no file IO.
-    if (!debug_input_directory_.empty() && (terminal || (planning_attempt_ & (planning_attempt_ - 1)) == 0)) {
+    // limits repeated failures; retain every solution to diagnose plan handovers.
+    if (!debug_input_directory_.empty() && (planned || terminal || (planning_attempt_ & (planning_attempt_ - 1)) == 0)) {
       const auto file = std::filesystem::path(debug_input_directory_) /
                         ("attempt_" + std::to_string(planning_attempt_) + ".txt");
       std::ofstream output(file);
