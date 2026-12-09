@@ -33,6 +33,9 @@ public:
     heading_preview_distance_ = declare_parameter<double>("heading_preview_distance", 0.0);
     if (!std::isfinite(heading_preview_distance_) || heading_preview_distance_ < 0.0)
       throw std::invalid_argument("heading_preview_distance must be finite and nonnegative");
+    timed_path_tracking_distance_ = declare_parameter<double>("timed_path_tracking_distance", 0.0);
+    if (!std::isfinite(timed_path_tracking_distance_) || timed_path_tracking_distance_ < 0.0)
+      throw std::invalid_argument("timed_path_tracking_distance must be finite and nonnegative");
     heading_error_threshold_ = declare_parameter<double>("heading_error_threshold", 0.8);
     kp_pos_ = declare_parameter<double>("kp_pos", 0.8);
     kp_pos_path_ = declare_parameter<double>("kp_pos_path", 0.8);
@@ -582,7 +585,10 @@ private:
     double dt = (current_time - last_update_time_).seconds();
     if (dt < 0.0 || dt > 0.2)
       dt = 0.0;
-    if (geometric_path_)
+    const bool track_timed_path = !spline_input_ && !geometric_path_ && timed_path_tracking_distance_ > 0.0;
+    // If the body has already advanced, follow its local forward projection
+    // before applying the timed path's lead limit.
+    if (geometric_path_ || track_timed_path)
       exec_time_ = projectedPathProgress();
     const double t_eval = std::min(exec_time_, traj_duration_);
     Eigen::Vector3d pos_des = desiredPosition(t_eval);
@@ -596,11 +602,18 @@ private:
     }
 
     publishExecutionFrozen(false);
+    double progress_rate = 1.0;
+    if (track_timed_path) {
+      // Keep the nominal timing while the body tracks closely. As the
+      // measured lag grows, slow the path clock and its feedforward together.
+      const double error = (pos_des - odom_pos_).head<2>().norm();
+      progress_rate = std::clamp(2.0 * (1.0 - error / timed_path_tracking_distance_), 0.0, 1.0);
+    }
     if (!geometric_path_)
-      exec_time_ = std::min(traj_duration_, exec_time_ + dt);
+      exec_time_ = std::min(traj_duration_, exec_time_ + progress_rate * dt);
     last_update_time_ = current_time;
     pos_des = desiredPosition(exec_time_);
-    Eigen::Vector3d vel_des = desiredVelocity(exec_time_);
+    Eigen::Vector3d vel_des = progress_rate * desiredVelocity(exec_time_);
     // Optional observation of the exact reference used by the feedback law.
     // No additional traffic or spline evaluation when nobody subscribes.
     if (reference_pub_->get_subscription_count() > 0) {
@@ -673,7 +686,7 @@ private:
     last_command_world_ << c * command.linear.x - s * command.linear.y,
         s * command.linear.x + c * command.linear.y;
     command.angular.z =
-        std::clamp(desiredYawRate(exec_time_) + kp_yaw_ * yaw_error, -max_vyaw_, max_vyaw_);
+        std::clamp(progress_rate * desiredYawRate(exec_time_) + kp_yaw_ * yaw_error, -max_vyaw_, max_vyaw_);
     if ((exec_time_ >= traj_duration_ ||
          (geometric_path_ && (path_points_.back() - odom_pos_).head<2>().norm() < finish_dist_)) &&
         pos_error.norm() < finish_dist_ && (!use_path_orientation_ || std::abs(yaw_error) < 0.05)) {
@@ -729,6 +742,7 @@ private:
   double time_forward_, heading_preview_distance_, heading_error_threshold_, kp_pos_, kp_pos_path_, kp_yaw_;
   double max_vx_, max_vy_, max_vyaw_, finish_dist_;
   double max_acceleration_;
+  double timed_path_tracking_distance_;
   Eigen::Vector2d last_command_world_{Eigen::Vector2d::Zero()};
 };
 } // namespace pid_go2_controller

@@ -2,4 +2,5 @@
 pid_go2_controller:
   ros__parameters:
     heading_preview_distance: 1.0  # 米；按二维上游车辆的空间前瞻距离选取机身朝向
+    timed_path_tracking_distance: 0.30  # 米；实测机身滞后时放慢定时路径的参考进度
     finish_dist: 0.05
