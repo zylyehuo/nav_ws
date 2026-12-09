@@ -233,31 +233,6 @@ class LocalPlanner : public rclcpp::Node {
       }
   }
 
-  // At the next update the native rolling grid will be centred on the
-  // robot again. Test that same stencil at the prospective body position
-  // using the current observations, including their sub-cell coordinates.
-  bool occupiedWhenCentred(const Eigen::Vector2d &point) const {
-    const double extent = (inflation_cells_ + 1.0) * resolution_;
-    const double half_map = static_cast<int>(map_size_) * 0.5;
-    const Eigen::Vector2d origin = point.cast<float>().cast<double>().array() - half_map;
-    const auto index = [&](double value, double offset) {
-      return std::lround((value - offset) / resolution_);
-    };
-    const long cx = index(point.x(), origin.x());
-    const long cy = index(point.y(), origin.y());
-    auto it = std::lower_bound(rolling_obstacles_.begin(), rolling_obstacles_.end(),
-        point.x() - extent, [](const auto &obstacle, double x) { return obstacle.x < x; });
-    for (; it != rolling_obstacles_.end() && it->x <= point.x() + extent; ++it) {
-      if (std::abs(it->y - point.y()) > extent)
-        continue;
-      const long dx = index(it->x, origin.x()) - cx;
-      const long dy = index(it->y, origin.y()) - cy;
-      if (dx * dx + dy * dy <= inflation_cells_ * inflation_cells_)
-        return true;
-    }
-    return false;
-  }
-
   // Check every edge from the measured pose against the current planning grid.
   // The optimizer can return a curve whose distant portion is occupied.
   std::size_t safePrefixEnd(const Plan &plan, const Eigen::Vector3d &start,
@@ -287,7 +262,7 @@ class LocalPlanner : public rclcpp::Node {
       // The native solver can fit beyond the 10 m observation window. Keep
       // those points for upstream replanning, outside the controller prefix.
       if ((point - start.head<2>()).squaredNorm() >= kObservationRadius * kObservationRadius ||
-          !planner_.segmentFree(previous, point) || occupiedWhenCentred(point))
+          !planner_.segmentFree(previous, point))
         break;
       remaining += length;
       previous = point;
@@ -409,8 +384,6 @@ class LocalPlanner : public rclcpp::Node {
     }
   }
 
-  int inflation_cells_;
-  std::vector<ego_planner::ObstacleInfo> rolling_obstacles_;
   double resolution_, vmax_, map_size_, height_, clearance_, ceiling_, cloud_timeout_,
       last_odom_ = 0;
   std::string frame_;
@@ -466,8 +439,7 @@ class LocalPlanner : public rclcpp::Node {
     pose.y = p.y;
     planner_.setGridMap(pose);
     planner_.resetMap();
-    rolling_obstacles_.clear();
-    auto &obstacles = rolling_obstacles_;
+    std::vector<ego_planner::ObstacleInfo> obstacles;
     const double stamp = rclcpp::Time(cloud_->header.stamp).seconds();
     if (stamp < last_observation_)
       observed_cells_.clear();
@@ -634,7 +606,6 @@ public:
     planner_.initParam(vmax_, acc, 4.0);
     if (!std::isfinite(resolution_) || resolution_ <= 0.0 || !std::isfinite(inflation) || inflation <= 0.0)
       throw std::invalid_argument("Invalid EGO-2D grid resolution or inflation radius");
-    inflation_cells_ = static_cast<int>(std::ceil(inflation / resolution_));
     planner_.initEsdfMap(map_size_, map_size_, 2, resolution_, Eigen::Vector3d::Zero(), inflation);
     plan_pub_ = create_publisher<Plan>("local_plan", 10);
     state_pub_ = create_publisher<nav_interfaces::msg::NavStatus>("nav/planner_state", 10);
