@@ -1,0 +1,13 @@
+# Upstream ANYmal weights: experimental Go2 comparison, not Go2 calibrated.
+/**:
+  ros__parameters:
+    planner_mode: prm_motion_cost
+    motion_cost_device: cuda  # cpu supported for transport checks; upstream uses CUDA
+    traversability_threshold: 0.15  # upstream ROS params.yaml
+    planning_time: 0.2
+    torso_length: 0.65
+    torso_width: 0.31
+    cloud_timeout: 1.0
+    start_search_radius: 0.2
+    goal_search_radius: 1.5  # native ART goal region; upstream ANYmal default is 0.5 m
+    start_goal_samples: 1000

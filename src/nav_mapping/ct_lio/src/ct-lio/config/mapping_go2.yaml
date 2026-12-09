@@ -1,0 +1,70 @@
+# Go2: lidar is 0.15 m above IMU; sensor input topics are configured below.
+YAML: 1.0
+preprocess:
+  point_filter_num: 1
+  lidar_type: 6  # 1=Livox AVIA；2=Velodyne32；3=Ouster64；4=Robosense16；5=Hesai Pandar；6=Unitree L2
+  blind: 0.5
+  use_points_with_valid: false
+  normal_est: false
+  notimestamp: false
+common:
+  imu_topic: /utlidar/imu
+  lid_topic: /utlidar/cloud
+  lid_topic2: /ns2/velodyne_points
+mapping:
+  extrinsic_est_en: false
+  extrinsic_T:
+  - 0.0
+  - 0.0
+  - 0.15
+  extrinsic_R:
+  - 1
+  - 0
+  - 0
+  - 0
+  - 1
+  - 0
+  - 0
+  - 0
+  - 1
+delay_time: 0.0
+odometry:
+  downsample: true
+  surf_res: 0.1
+  sampling_rate: 1.0
+  log_print: false
+  need_lidar_frame: true
+  icp_with_normal: false
+  max_num_iteration: 4
+  icpmodel: POINT_TO_PLANE  # POINT_TO_PLANE=点到平面；CT_POINT_TO_PLANE=连续时间点到平面；最终由 motion_compensation 决定
+  size_voxel_map: 0.5
+  min_distance_points: 0.065
+  max_num_points_in_voxel: 20
+  max_distance: 120
+  weight_alpha: 0.95
+  weight_neighborhood: 0.05
+  max_dist_to_plane_icp: 1
+  init_num_frames: 20
+  voxel_neighborhood: 1
+  max_number_neighbors: 20
+  threshold_voxel_occupancy: 1
+  estimate_normal_from_neighborhood: true
+  undistor: true
+  pcd_icp: false
+  min_number_neighbors: 20
+  power_planarity: 2.0
+  num_closest_neighbors: 1
+  ratio_of_nonground: 2
+  max_num_residuals: 2000
+  min_num_residuals: 300
+  motion_compensation: CONSTANT_VELOCITY  # NONE=无补偿；CONSTANT_VELOCITY=匀速补偿；ITERATIVE=迭代补偿；CONTINUOUS=连续时间补偿
+  beta_location_consistency: 1.0
+  beta_orientation_consistency: 1.0
+  beta_constant_velocity: 0.0
+  beta_small_velocity: 0.0
+  thres_translation_norm: 0.01
+  thres_orientation_norm: 0.1
+  map_save_leaf_size: 0.1
+  save_pcd: true
+  save_pcd_body: false
+  pose_save_en: false

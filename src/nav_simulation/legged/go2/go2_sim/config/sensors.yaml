@@ -1,0 +1,12 @@
+# 点云接口：Unitree L2 官方 ROS2 SDK 字段，time 为相对帧起点秒数。
+# 感知范围与频率参考 SCAN：40 m、10 Hz、水平 360°、垂直 90°，不是设备上限。
+/**:
+  ros__parameters:
+    lidar_model: unitree_l2  # Unitree L2
+    # Per-sample simulation standard deviations, not continuous-time noise densities.
+    # Not measured hardware specifications; do not tune them to favor a localizer.
+    noise_enabled: true
+    noise_seed: 42  # C++ mt19937_64; Gaussian noise statistics retained, sequence differs from NumPy.
+    lidar_range_stddev: 0.01  # m, radial white noise
+    imu_accel_stddev: 0.02   # m/s^2, per axis
+    imu_gyro_stddev: 0.002   # rad/s, per axis

@@ -1,0 +1,30 @@
+# Git files
+.git
+.gitignore
+
+# Build artifacts
+build/
+install/
+log/
+devel/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Documentation
+*.md
+docs/
+
+# Docker files
+docker/
+Dockerfile
+.dockerignore

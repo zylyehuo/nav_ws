@@ -1,0 +1,14 @@
+/**:
+  ros__parameters:
+    planner_mode: lazy_prm_star_min_update
+    traversability_threshold: 0.15  # upstream ROS params.yaml
+    planning_time: 0.2
+    torso_length: 0.65
+    # Go2 lateral obstacle envelope includes the nominal foot, half its
+    # ART reach box and the simulated foot radius: 2 * (0.14 + 0.05 + 0.02).
+    torso_width: 0.42
+    cloud_timeout: 1.0
+    start_search_radius: 0.2
+    goal_search_radius: 1.5  # native ART goal region; upstream ANYmal default is 0.5 m
+    start_goal_samples: 1000
+    solver_retry_seconds: 20.0  # 无可执行路径时，允许原生查询随新高程图恢复的时间

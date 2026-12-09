@@ -1,0 +1,14 @@
+# Velocity feedforward plus position/yaw P feedback; no integral or derivative terms.
+pid_go2_controller:
+  ros__parameters:
+    use_sim_time: false
+    time_forward: 0.8
+    heading_error_threshold: 0.8
+    kp_pos: 0.8  # 定时轨迹的位置反馈增益
+    kp_pos_path: 0.8  # 无时间路径的位置反馈增益
+    kp_yaw: 1.5
+    max_vx: 1.5
+    max_acceleration: 1.0  # normal planar command slew limit; stops and hard body-speed limits take priority
+    max_vy: 0.35
+    max_vyaw: 1.0
+    finish_dist: 0.15

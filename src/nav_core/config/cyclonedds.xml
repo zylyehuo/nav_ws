@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- Shared transport settings; no interface, domain, or discovery overrides.
+     8 MiB was validated with concurrent navigation, mapping and CPU RViz.
+     The host rmem_max must permit this request; current host: 10 MiB.
+     This is a receive socket capacity, not an application message queue. -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <Internal>
+      <SocketReceiveBufferSize min="default" max="8MiB"/>
+    </Internal>
+  </Domain>
+</CycloneDDS>

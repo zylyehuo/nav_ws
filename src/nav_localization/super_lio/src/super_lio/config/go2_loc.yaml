@@ -1,0 +1,103 @@
+# Shared Go2 sensor/nav profile for hardware and Gazebo.
+# lidar_imu is T_imu_lidar; the supplied 0.15 m is the simulator installation.
+# Set measured extrinsics and the matching point format for physical hardware.
+/**:
+  ros__parameters:
+    use_sim_time: true  # Gazebo; set false for hardware.
+    lio.map.save_map: false
+    lio.map.if_filter: true
+    lio.map.save_map_dir: /home/zylyehuo/nav_ws/src/nav_resource/3D
+    lio.map.map_name: 500.pcd
+    lio.map.ds_size: 0.3
+    lio.visual.global_map_voxel_size: 0.30  # Display copy only; localization map is unchanged.
+    lio.map.save_interval: 500
+    lio.ros.lidar_topic: /utlidar/cloud
+    lio.ros.lidar_reliability: reliable  # Match the Go2 /utlidar/cloud publisher; shared by map/nomap.
+    lio.ros.imu_topic: /utlidar/imu
+    lio.ros.odometry_source: imu  # Native IMU prediction on /lio/odom; /lio/cloud_odom stays scan-matched.
+    lio.sensor.lidar_type: 9  # 1=Livox；2=Hesai16；3=Velodyne16；4=Velodyne32；5=Velodyne NCLT；6=Leishen16；7=Ouster；8=Robosense；9=Unitree L2
+    lio.sensor.blind: 0.3
+    lio.sensor.maxrange: 100.0
+    lio.sensor.filter_rate: 3
+    lio.sensor.enable_downsample: true
+    lio.sensor.voxel_fliter_size: 0.2  # Preserve small obstacles and stair surfaces.
+    lio.sensor.gravity_norm: 9.81
+    lio.sensor.imu_type: 1  # 上游保留字段：当前代码只读取，不据此切换 IMU 处理分支
+    # Valid sensor_msgs/Imu covariance takes precedence; bias noise remains configured.
+    lio.sensor.imu_na: 0.1
+    lio.sensor.imu_ng: 0.1
+    lio.sensor.imu_nba: 0.0001
+    lio.sensor.imu_nbg: 0.0001
+    lio.extrinsic.lidar_imu:
+    - 0.0
+    - 0.0
+    - 0.15
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    lio.extrinsic.odom_robo:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    lio.hash_map.hash_capacity: 100000000
+    lio.hash_map.vox_resolution: 0.2
+    lio.hash_map.insert_resolution: 0.5
+    lio.kf.kf_type: 0  # 上游保留字段：当前代码只读取，不据此切换滤波器
+    lio.kf.kf_max_iterations: 4
+    lio.kf.kf_align_gravity: true  # Level nomap outputs; relocation retains the PCD frame.
+    lio.kf.kf_quit_eps: 0.001
+    lio.submap.submap_resolution: 0.5
+    lio.submap.submap_capacity: 1000000
+    lio.output.robot: false
+    lio.output.plan_env_world: false
+    lio.output.plan_env_body: false
+    lio.output.ml_map: false
+    lio.output.planner: false
+    lio.output.map: true
+    lio.output.dense: true
+    lio.output.pub_step: 1
+    lio.output.tf_from_imu: true
+    lio.output.tf_rate: 50.0
+    lio.output.max_path_size: 3000
+    lio.output.path_pub_step: 5
+    lio.relocation.init_mode: rviz
+    lio.relocation.imu_init_samples: 20
+    lio.relocation.align_gravity: true
+    lio.relocation.update_map: false
+    lio.relocation.keep_ratio: 1.0
+    lio.relocation.init_pose:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    lio.relocation.local_refine: true
+    lio.relocation.use_ndt: false
+    lio.relocation.use_icp: true
+    lio.relocation.init_frames: 1
+    lio.relocation.local_radius: 15.0
+    lio.relocation.local_z_radius: 15.0
+    lio.relocation.source_voxel: 0.5
+    lio.relocation.target_voxel: 0.6
+    lio.relocation.min_target_points: 300
+    lio.relocation.max_target_points: 30000
+    lio.relocation.icp_max_iterations: 12
+    lio.relocation.ndt_max_iterations: 6
+    lio.relocation.ndt_resolution: 1.0
+    lio.relocation.max_corr_dist: 1.2
+    lio.relocation.fitness_thresh: 0.10  # PCL mean squared distance (m^2), Go2 floor profile
+    lio.relocation.max_time_ms: 500.0
+    lio.relocation.pub_debug_cloud: true
+    lio.relocation.update_map_delay_frames: 100
+    lio.relocation.update_map_step: 1
+    lio.eva.timer: true

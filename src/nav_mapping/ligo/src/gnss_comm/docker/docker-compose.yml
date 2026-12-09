@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  gnss_comm:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: gnss_comm:latest
+    container_name: gnss_comm_dev
+    stdin_open: true
+    tty: true
+    # Mount the source code for development
+    volumes:
+      - ../:/root/colcon_ws/src/gnss_comm
+    # Optional: Share network with host
+    # network_mode: host
+    command: /bin/bash

@@ -1,0 +1,50 @@
+/*
+!/.gitignore
+!/README.md
+!/src/
+
+# Local notes and diagnostics
+[Aa][Gg][Ee][Nn][Tt][Ss].md
+[Aa][Gg][Ee][Nn][Tt].md
+CLAUDE.md
+agent_assets/
+.pytest_cache/
+__pycache__/
+.vscode/
+*.pyc
+*.log
+/src/nav_localization/elevator_lio/src/Elevator-LIO/temp/
+
+# ROS build trees and generated dependencies
+build/
+install/
+**/nav_mapping/*/log/
+**/nav_localization/*/log/
+Log/
+logs/
+/src/nav_mapping/ct_lio/src/ct-lio/log/
+SDK_ENV/
+**/nav_mapping/*/lib/local/
+CMakeFiles/
+CMakeCache.txt
+*.o
+*.a
+*.so
+*.so.*
+**/motion_cost/runtime/
+
+# Recorded sensor data, generated maps and large reference materials
+*.[pP][cC][dD]
+PCD/
+*.bag
+*.db3
+*.mcap
+*.pdf
+*.gif
+*.zip
+*.tar.gz
+*.graph
+**/ceres-solver*/data/problem-*-pre.txt
+
+# Editor backups
+*.bak

@@ -1,0 +1,12 @@
+/**:
+  ros__parameters:
+    max_velocity: 1.5
+    max_acceleration: 1.0
+    planning_horizon: 4.0  # 与同框架 EGO-3D 的局部目标视距一致，单位为米
+    map_size: 50.0
+    resolution: 0.1
+    inflation_radius: 0.3  # Go2 平地局部栅格的硬膨胀半径（米）
+    ground_clearance: 0.12
+    obstacle_height: 1.0
+    cloud_timeout: 1.0
+    solver_retry_seconds: 5.0  # 连续新观测均无解且旧路径不可执行时，报告任务失败

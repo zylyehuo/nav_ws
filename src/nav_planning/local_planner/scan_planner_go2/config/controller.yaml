@@ -1,0 +1,7 @@
+# SCAN upstream advanced_param.xml: execution speed matches its trajectory limit.
+pid_go2_controller:
+  ros__parameters:
+    # Gazebo gait tracking trial (upstream 0.8); private to SCAN.
+    kp_pos: 2.0
+    # Upstream advanced_param.xml and closed_loop_controller.cpp cap at 1 rad/s.
+    max_vyaw: 1.0

@@ -1,0 +1,75 @@
+# FAST-LIO2 原生参数按上游分组完整保留；这里只配置 Go2 传感器和输出。
+# mapping.extrinsic_* 是 T_imu_lidar；0.15 m 来自仿真，实物必须使用测量值。
+# mapping.align_gravity 是接入增加的初始坐标规范，默认上游流程不启用；不锁定机器人高度。
+# map_file_path 是上游地图保存参数，不是用于定位的先验 PCD。
+# publish 为原生私有输出；公共 /lio/* 由同包输出层发布，scan_bodyframe_pub_en 必须开启。
+# 有图：localization 是独立地图匹配层参数，不属于 FAST-LIO2 原生滤波器。
+# map_file 使用绝对路径，不依赖导航工作空间的位置；fitness_threshold 单位 m²。
+/**:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    imu_frame: imu
+    feature_extract_enable: false
+    point_filter_num: 3
+    max_iteration: 4
+    filter_size_corner: 0.5
+    filter_size_surf: 0.2
+    filter_size_map: 0.2
+    cube_side_length: 200.0
+    runtime_pos_log_enable: false
+    map_file_path: ''
+    common:
+      lid_topic: /utlidar/cloud
+      imu_topic: /utlidar/imu
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+    preprocess:
+      lidar_type: 6  # 1=Livox AVIA；2=Velodyne16；3=Ouster64；4=MID360；5=Robosense；6=Unitree L2
+      scan_line: 128
+      timestamp_unit: 0  # 0=秒；1=毫秒；2=微秒；3=纳秒
+      scan_rate: 10
+      blind: 0.3
+    mapping:
+      acc_cov: 0.1
+      gyr_cov: 0.1
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 360.0
+      det_range: 60.0
+      extrinsic_est_en: false
+      extrinsic_T:
+      - 0.0
+      - 0.0
+      - 0.15
+      extrinsic_R:
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      align_gravity: true
+    publish:
+      path_en: false
+      effect_map_en: false
+      map_en: false
+      scan_publish_en: true
+      dense_publish_en: true
+      scan_bodyframe_pub_en: true
+    pcd_save:
+      pcd_save_en: false
+      interval: -1
+    localization:
+      use_prior_map: true
+      map_file: /home/zylyehuo/nav_ws/src/nav_resource/3D/floor.pcd
+      voxel_size: 0.2
+      local_radius: 30.0
+      max_correspondence_distance: 1.0
+      fitness_threshold: 0.1
+      update_interval: 1.0
+      max_match_age: 5.0
+      max_iterations: 30

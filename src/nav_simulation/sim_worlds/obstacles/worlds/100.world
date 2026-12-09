@@ -1,0 +1,868 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.8">
+  <!-- Paper dimensions: 40 x 20 m, width 0.2-0.5 m; 100 obstacles. Seed 127 and height 2 m from local SCAN simulator configuration; not the unpublished Fig.7 realization. -->
+  <world name="default">
+    <physics name="default_physics" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+    </physics>
+    <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics" />
+    <plugin filename="ignition-gazebo-user-commands-system" name="ignition::gazebo::systems::UserCommands" />
+    <plugin filename="ignition-gazebo-scene-broadcaster-system" name="ignition::gazebo::systems::SceneBroadcaster" />
+    <plugin filename="ignition-gazebo-sensors-system" name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <gravity>0 0 -9.81</gravity>
+    <scene>
+      <ambient>.5 .5 .5 1</ambient>
+      <background>.8 .85 .9 1</background>
+      <shadows>false</shadows>
+    </scene>
+    <light name="sun" type="directional">
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>.8 .8 .8 1</diffuse>
+      <direction>-.5 .2 -1</direction>
+    </light>
+    <model name="ground">
+      <static>true</static>
+      <link name="ground">
+        <collision name="ground_collision">
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>44 24 0.1</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="ground_visual">
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>44 24 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>.75 .75 .75 1</ambient>
+            <diffuse>.75 .75 .75 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstacles_environment">
+      <static>true</static>
+      <link name="obstacles">
+        <collision name="pillar_0_collision">
+          <pose>8.2119637618137915 -5.0286649124789102 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.44234499916579662 0.44234499916579662 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_1_collision">
+          <pose>8.2399113789692322 9.3175850588504474 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.31719741108556021 0.31719741108556021 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_2_collision">
+          <pose>19.106785956608341 -0.22071670115258435 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.26604034082884731 0.26604034082884731 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_3_collision">
+          <pose>16.798190144879833 -9.0458357634492454 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.21536164832315352 0.21536164832315352 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_4_collision">
+          <pose>-18.880270377034009 3.7149343719137171 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2192395146666134 0.2192395146666134 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_5_collision">
+          <pose>11.355453970687677 3.5238208633871082 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.26933214034024722 0.26933214034024722 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_6_collision">
+          <pose>-3.0300592913727691 3.4386831120467285 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.47395061557512136 0.47395061557512136 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_7_collision">
+          <pose>-19.906064313046553 3.8333919723775995 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.22232228974435825 0.22232228974435825 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_8_collision">
+          <pose>9.4015597137366669 0.4615529984841853 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30983976555499132 0.30983976555499132 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_9_collision">
+          <pose>-17.807394744846619 9.6923953783433774 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30819977944145716 0.30819977944145716 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_10_collision">
+          <pose>16.856108046613684 -1.3235349777821011 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.4856042217237056 0.4856042217237056 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_11_collision">
+          <pose>13.946845375532156 8.0574509913240995 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2557280553901275 0.2557280553901275 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_12_collision">
+          <pose>14.874048420748863 5.1023235611014606 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.32765173978478879 0.32765173978478879 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_13_collision">
+          <pose>4.0064390510834578 -6.0434638773912477 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.29209253557339498 0.29209253557339498 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_14_collision">
+          <pose>-15.05359467716014 8.7806157882690563 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2058327154250853 0.2058327154250853 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_15_collision">
+          <pose>14.907790688819482 2.3048887831292895 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.24412648813437654 0.24412648813437654 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_16_collision">
+          <pose>-6.8991543608005585 6.2290623623013524 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.35929074429271152 0.35929074429271152 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_17_collision">
+          <pose>9.4676568161788168 -2.2378249620188146 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30107628776938217 0.30107628776938217 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_18_collision">
+          <pose>16.534803634630279 4.8426489578129335 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2124043292043846 0.2124043292043846 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_19_collision">
+          <pose>-5.2334272536590518 8.3436573425221638 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.41276755256264863 0.41276755256264863 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_20_collision">
+          <pose>0.27355958688223936 6.2558501220167102 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.35376031128159491 0.35376031128159491 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_21_collision">
+          <pose>-15.609779403538777 -0.4531373212520986 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.37976483147188322 0.37976483147188322 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_22_collision">
+          <pose>-13.64440900355457 6.4805016583623605 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.33263644840668088 0.33263644840668088 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_23_collision">
+          <pose>-6.5382085287545149 -1.3384114375860481 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.29875974861313803 0.29875974861313803 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_24_collision">
+          <pose>13.212333264027187 4.1022474821876127 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30734446871177706 0.30734446871177706 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_25_collision">
+          <pose>-12.790224368477897 -5.7861471475207829 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.42294733863289891 0.42294733863289891 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_26_collision">
+          <pose>3.2646944988396669 -3.5230738307283636 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.40338662162993388 0.40338662162993388 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_27_collision">
+          <pose>9.2002092516327636 -1.5052942834106311 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.40202014616775594 0.40202014616775594 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_28_collision">
+          <pose>-16.16875054694345 2.4047640341866554 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.32375142078406116 0.32375142078406116 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_29_collision">
+          <pose>7.1105946868092715 2.9807491646353093 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.39349255696812346 0.39349255696812346 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_30_collision">
+          <pose>13.805858374411542 -1.1092103620468148 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.45887227613956977 0.45887227613956977 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_31_collision">
+          <pose>-8.9401426422409109 -7.7673401562605386 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.31146312043426472 0.31146312043426472 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_32_collision">
+          <pose>-2.7451222475709116 -5.4935051918131466 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.27377297005496043 0.27377297005496043 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_33_collision">
+          <pose>18.224928247553535 -7.5911290347565554 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.31416536458616473 0.31416536458616473 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_34_collision">
+          <pose>-12.38911058954988 -8.5510061769712742 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.36526421845383772 0.36526421845383772 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_35_collision">
+          <pose>-2.5135678517037903 7.4189265081986804 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.23156416572704686 0.23156416572704686 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_36_collision">
+          <pose>-1.4477276195604851 -9.3628036019879506 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.39812578863308357 0.39812578863308357 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_37_collision">
+          <pose>4.364593160960478 8.7153243763787671 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.38702973383521222 0.38702973383521222 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_38_collision">
+          <pose>18.940512838121315 -0.30418399908056237 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.47434723307955384 0.47434723307955384 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_39_collision">
+          <pose>6.983679732231888 -4.4068938547098826 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.36030171288672269 0.36030171288672269 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_40_collision">
+          <pose>8.7257751397981131 -7.3413611099269875 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.23768900750742081 0.23768900750742081 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_41_collision">
+          <pose>8.7067841595402875 -9.6252594337751685 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.42559241076240106 0.42559241076240106 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_42_collision">
+          <pose>17.577098204737005 -5.0374051420623953 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.46462670174624288 0.46462670174624288 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_43_collision">
+          <pose>19.344341205521125 -1.9856748607941483 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.34254199067900115 0.34254199067900115 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_44_collision">
+          <pose>16.649695576452906 -7.9995210423517307 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.39944898892643255 0.39944898892643255 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_45_collision">
+          <pose>15.948889481104167 3.1663703838481858 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.36999809408923645 0.36999809408923645 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_46_collision">
+          <pose>-12.605126431121434 7.6090579750194323 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.44138897690658396 0.44138897690658396 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_47_collision">
+          <pose>-1.8766764216105187 -0.65636377873043017 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30537570048503576 0.30537570048503576 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_48_collision">
+          <pose>1.6099310260307149 -7.0111128757553605 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.41577509350373337 0.41577509350373337 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_49_collision">
+          <pose>12.21578622305487 6.9351935755600564 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.22726535168546569 0.22726535168546569 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_50_collision">
+          <pose>4.455761950751878 -8.3275897161381884 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.37900797379250217 0.37900797379250217 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_51_collision">
+          <pose>-4.3417929873276879 -6.3548974548313248 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.36104052498501715 0.36104052498501715 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_52_collision">
+          <pose>-5.8084893286190145 4.4361593794227545 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.4043444914913959 0.4043444914913959 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_53_collision">
+          <pose>-16.417410170970378 7.5526220637368553 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.31326544686700952 0.31326544686700952 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_54_collision">
+          <pose>-6.63441678569394 -5.7901630708490153 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.41844378363239876 0.41844378363239876 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_55_collision">
+          <pose>13.910335430307001 -7.8824065766581466 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.36751263462515393 0.36751263462515393 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_56_collision">
+          <pose>19.757640652458413 9.8693562127052985 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.24848568097735707 0.24848568097735707 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_57_collision">
+          <pose>15.792096173756782 7.8131220371026302 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.21053244084967027 0.21053244084967027 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_58_collision">
+          <pose>-4.5957523208674456 0.37877613229350082 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.38432385577354788 0.38432385577354788 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_59_collision">
+          <pose>-6.0507678153078697 7.0470379369644078 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.29049201599531027 0.29049201599531027 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_60_collision">
+          <pose>4.5987116905279812 -5.9031724075473395 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.41556414363991867 0.41556414363991867 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_61_collision">
+          <pose>7.0994093647508834 -6.9008963666461653 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.37146623094680475 0.37146623094680475 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_62_collision">
+          <pose>-13.930028070022763 7.6596769524405524 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.25284494105658828 0.25284494105658828 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_63_collision">
+          <pose>-17.08811510208869 -4.2154458250879099 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.22195278152773917 0.22195278152773917 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_64_collision">
+          <pose>14.911837153816798 -4.4209195055153092 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.40330932197193997 0.40330932197193997 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_65_collision">
+          <pose>17.408310602563553 -3.9950801838431582 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.23056589184861798 0.23056589184861798 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_66_collision">
+          <pose>-4.1683147582285596 5.3035164029216197 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30353786111812986 0.30353786111812986 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_67_collision">
+          <pose>9.1517698837473986 -3.3887679920901634 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.30754233637812067 0.30754233637812067 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_68_collision">
+          <pose>2.3159883720779781 -4.9893148138981331 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.28916370426170368 0.28916370426170368 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_69_collision">
+          <pose>11.027337479628919 9.6924104251038727 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.43825813486783038 0.43825813486783038 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_70_collision">
+          <pose>1.6195448419612433 6.0068198814330174 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.34431230499779292 0.34431230499779292 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_71_collision">
+          <pose>7.3051854466170809 -2.6263042847285067 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.38549927473839185 0.38549927473839185 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_72_collision">
+          <pose>-19.60873310279716 -1.7988967316161641 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.32464448036087157 0.32464448036087157 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_73_collision">
+          <pose>-19.081159841132528 -7.0467820449826277 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.48864942700523567 0.48864942700523567 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_74_collision">
+          <pose>9.0637977904942986 9.219680231094415 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.45144638627785044 0.45144638627785044 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_75_collision">
+          <pose>-9.5841708354826558 -1.6548582324242851 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.48545252625964147 0.48545252625964147 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_76_collision">
+          <pose>-7.9172707612881954 4.4116357835188431 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.27376157943762885 0.27376157943762885 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_77_collision">
+          <pose>1.6466572799568624 2.5261745754335081 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.23278016186170358 0.23278016186170358 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_78_collision">
+          <pose>-19.274937667785881 -7.3659699417979265 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.45695496972932398 0.45695496972932398 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_79_collision">
+          <pose>-9.8080793917526687 5.9505175052703727 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.25229203044893189 0.25229203044893189 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_80_collision">
+          <pose>-11.221644577869421 -2.9366000820712168 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.36699782654290669 0.36699782654290669 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_81_collision">
+          <pose>-18.128614568821789 4.751254234318667 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.39166964597454668 0.39166964597454668 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_82_collision">
+          <pose>13.817596092356098 6.4653386450835129 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.39939229869888326 0.39939229869888326 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_83_collision">
+          <pose>-4.7225183311958503 8.5142129665918596 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.46106946968836643 0.46106946968836643 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_84_collision">
+          <pose>-3.0398078798770314 -3.0971939588058071 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.44530206421507623 0.44530206421507623 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_85_collision">
+          <pose>1.5554747913695692 3.3328471929291421 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.37085279324983611 0.37085279324983611 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_86_collision">
+          <pose>18.230103567964122 0.0053152566244030197 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.48312672514294114 0.48312672514294114 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_87_collision">
+          <pose>8.610397896681107 3.7901632464765473 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.44948320797089092 0.44948320797089092 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_88_collision">
+          <pose>-18.128864059553703 5.7778106795840536 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.20611451160031857 0.20611451160031857 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_89_collision">
+          <pose>-1.8977019632852361 2.238516093761918 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.22470114354067611 0.22470114354067611 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_90_collision">
+          <pose>-18.086107319730601 6.1701269986747853 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.35553800132169533 0.35553800132169533 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_91_collision">
+          <pose>-10.913683038451923 -7.3167092901509525 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.3719520662514999 0.3719520662514999 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_92_collision">
+          <pose>15.845811310234517 7.5896249178119888 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.46161508967895953 0.46161508967895953 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_93_collision">
+          <pose>-10.229671234824373 -5.2163615103228862 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.42270384222482815 0.42270384222482815 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_94_collision">
+          <pose>-17.46909281059386 9.1745893223340325 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.38438553660112029 0.38438553660112029 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_95_collision">
+          <pose>7.3131533302374407 3.658643045183867 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.42836426159782959 0.42836426159782959 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_96_collision">
+          <pose>-19.747576638993998 5.8846091819037376 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.41456306791795616 0.41456306791795616 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_97_collision">
+          <pose>-1.4490173248023623 -5.5225800154089422 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.27999043513086924 0.27999043513086924 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_98_collision">
+          <pose>-6.5098340227568734 7.2991675972976537 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.41432422666591373 0.41432422666591373 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <collision name="pillar_99_collision">
+          <pose>-19.902955974717731 -0.9064129210558125 1 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.4073368262282776 0.4073368262282776 2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="environment">
+          <geometry>
+            <mesh>
+              <uri>model://obstacles_world/meshes/100.dae</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>.35 .4 .45 1</ambient>
+            <diffuse>.35 .4 .45 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

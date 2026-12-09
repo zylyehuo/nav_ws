@@ -1,0 +1,2 @@
+PolynomialTraj comes from ZJU-FAST-Lab/ego-planner-swarm, ros2_version, commit 23a8d5a191711dd65633df689bd00f55d4dea8f9.
+The local copy matches ego_planner_3d_go2/algorithm/traj_utils. See LICENSE.

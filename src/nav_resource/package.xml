@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>nav_resource</name>
+  <version>0.1.0</version>
+  <description>Shared 2D and 3D navigation map resources.</description>
+  <maintainer email="zyl_0606@163.com">zyl</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

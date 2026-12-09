@@ -1,0 +1,15 @@
+<package format="3">
+  <name>floor_world</name>
+  <version>0.1.0</version>
+  <description>Multi-floor Building world from Robot-Nav/legbot_3D_Nav, adapted for Gazebo Fortress</description>
+  <maintainer email="zyl_0606@163.com">Yiliang Zhou</maintainer>
+  <license>Apache-2.0</license>
+  <url type="repository">https://github.com/Robot-Nav/legbot_3D_Nav</url>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclpy</depend>
+  <depend>nav_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+    <gazebo_ros gazebo_model_path="${prefix}/.." plugin_path="${prefix}/../../lib"/></export>
+</package>

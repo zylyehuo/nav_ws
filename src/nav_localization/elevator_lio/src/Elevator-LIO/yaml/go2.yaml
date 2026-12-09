@@ -1,0 +1,12 @@
+sensor_config: sensors/go2.yaml
+runtime_config: runtime/go2.yaml
+logging_config: logging/default.yaml
+localization:
+  map_file: /home/zylyehuo/nav_ws/src/nav_resource/3D/floor.pcd
+  voxel_size: 0.2
+  local_radius: 30.0
+  max_correspondence_distance: 1.0
+  fitness_threshold: 0.1
+  update_interval: 1.0
+  max_match_age: 5.0
+  max_iterations: 30

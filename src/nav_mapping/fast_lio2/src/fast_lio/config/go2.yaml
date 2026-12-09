@@ -1,0 +1,89 @@
+/**:
+  ros__parameters:
+    feature_extract_enable: false
+    point_filter_num: 3
+    max_iteration: 3
+    filter_size_surf: 0.2
+    filter_size_map: 0.2
+    cube_side_length: 1000.0
+    runtime_pos_log_enable: false
+    timing_log_enable: false
+    map_file_path: output.pcd
+    map_save:
+      directory: /home/zylyehuo/nav_ws/src/nav_mapping/fast_lio2/src/fast_lio/PCD
+    mapping_2d:
+      enabled: false
+      min_height: -0.2
+      max_height: 0.2
+      min_range: 0.3
+      max_range: 15.0
+      voxel_size: 0.1
+      resolution: 0.05
+      angle_resolution_deg: 0.5
+      max_cells: 16000000
+      body_box:
+        enabled: true
+        min:
+        - -0.35
+        - -0.15
+        - -0.15
+        max:
+        - 0.35
+        - 0.15
+        - 0.15
+    resume:
+      timeout: 30.0
+      stationary_duration: 1.0
+      max_gyro: 0.1
+      max_accel_variation: 0.05
+      match_distance: 0.5
+      min_overlap: 0.3
+      icp_max_iterations: 20
+      icp_max_rmse: 0.15
+      max_translation_correction: 1.0
+      max_rotation_correction_deg: 15.0
+      min_eigenvalue_ratio: 0.0001
+    common:
+      lid_topic: /utlidar/cloud
+      imu_topic: /utlidar/imu
+      lidar_qos_reliable: false
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+    preprocess:
+      lidar_type: 6  # 1=Livox AVIA；2=Velodyne16；3=Ouster64；4=MID360；5=Robosense；6=Unitree L2
+      scan_line: 128
+      timestamp_unit: 0  # 0=秒；1=毫秒；2=微秒；3=纳秒
+      scan_rate: 10
+      blind: 0.3
+    mapping:
+      acc_cov: 0.1
+      gyr_cov: 0.1
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 360.0
+      det_range: 100.0
+      extrinsic_est_en: false
+      extrinsic_T:
+      - 0.0
+      - 0.0
+      - 0.15
+      extrinsic_R:
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+    publish:
+      path_en: true
+      effect_map_en: false
+      map_en: true
+      scan_publish_en: true
+      dense_publish_en: false
+      scan_bodyframe_pub_en: true
+    pcd_save:
+      pcd_save_en: true
+      interval: -1

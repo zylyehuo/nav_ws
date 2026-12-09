@@ -1,0 +1,5 @@
+# Only loaded for EGO-3D. Its optimized spline endpoint can differ from the goal;
+# keep tracking error small rather than spending most of the task tolerance here.
+pid_go2_controller:
+  ros__parameters:
+    finish_dist: 0.05

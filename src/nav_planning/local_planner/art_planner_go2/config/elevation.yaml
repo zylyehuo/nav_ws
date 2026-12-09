@@ -1,0 +1,46 @@
+art_elevation_mapping:
+  ros__parameters:
+    map_frame_id: map
+    robot_base_frame_id: base_link
+    track_point_frame_id: base_link
+    robot_odom_topic: /nav/odom
+    elevation_map_topic: /art/elevation_map
+    length_in_x: 6.0
+    length_in_y: 6.0
+    resolution: 0.1
+    min_update_rate: 2.0
+    time_tolerance: 0.1
+    enable_visibility_cleanup: true
+    visibility_cleanup_rate: 1.0
+    enable_continuous_cleanup: false
+    scanning_duration: 0.1
+    # Upstream planar initializer: use only when starting on level ground.
+    # Outside this robot-sized patch remains unknown; no world/PCD input.
+    initialize_elevation_map: true
+    initialization_method: 0
+    target_frame_init_submap: base_link
+    init_submap_variance: 0.0001
+    length_in_x_init_submap: 1.2
+    length_in_y_init_submap: 1.8
+    input_sources: [lidar]
+    lidar:
+      type: pointcloud
+      topic: /utlidar/cloud
+      queue_size: 1
+      publish_on_update: true
+      sensor_processor:
+        sensor_frame: utlidar_lidar
+        type: laser
+        # Native elevation_mapping filter, metres above base_link. Exclude
+        # ceilings from the single-height terrain map; keep nearby step faces.
+        ignore_points_above: 1.0
+        # Robot-relative ceiling exclusion profile from elevation_mapping_cupy.
+        enable_ramped_height_filter: true
+        ramped_height_range_a: 0.3
+        ramped_height_range_b: 1.0
+        ramped_height_range_c: 0.2
+        min_radius: 0.01  # upstream range standard deviation; simulation noise is 1 cm
+        beam_angle: 0.001
+        beam_constant: 0.01
+        apply_voxelgrid_filter: true
+        voxelgrid_filter_size: 0.05

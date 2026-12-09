@@ -1,0 +1,35 @@
+lidar_type: 6  # 1=Livox；2=Ouster；3=Velodyne；4=Hesai XT32；5=Robosense；6=Unitree L2
+offset:
+  imu_t_lidar:
+  - 0.0
+  - 0.0
+  - 0.15
+  imu_R_lidar:
+  - - 1.0
+    - 0.0
+    - 0.0
+  - - 0.0
+    - 1.0
+    - 0.0
+  - - 0.0
+    - 0.0
+    - 1.0
+  lidar_t_body:
+  - 0.0
+  - 0.0
+  - -0.15
+  lidar_R_body:
+  - - 1.0
+    - 0.0
+    - 0.0
+  - - 0.0
+    - 1.0
+    - 0.0
+  - - 0.0
+    - 0.0
+    - 1.0
+topic_sub:
+  lidar_topic_name: /utlidar/cloud
+  imu_topic_name: /utlidar/imu
+  wheel_topic_name: /wheel_info
+  elevator_flag_topic_name: /LIO/set_elevator_flag

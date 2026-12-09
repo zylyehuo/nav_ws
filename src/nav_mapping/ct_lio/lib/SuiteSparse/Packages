@@ -1,0 +1,476 @@
+Package: libamd2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 76
+Depends: libc6 (>= 2.2.5), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libamd2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 21580
+MD5sum: 70bb9c0f661dec3c22d5d5a0e3960148
+SHA1: f7d97779110817f7a5763d8c4e4508c921cb57dd
+SHA256: fb1304a59465049d4c20e886acb316ba54ae1a6e41e287e8f7a0dd351a899bae
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: approximate minimum degree ordering library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The AMD library provides a set of routines for pre-ordering sparse matrices
+ prior to Cholesky or LU factorization, using the "Approximate Minimum Degree
+ ordering" algorithm.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libbtf1
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 56
+Depends: libc6 (>= 2.2.5)
+Filename: ./libbtf1_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 12064
+MD5sum: 5e94a6af40d7a4996b3c1d4b3d0cda95
+SHA1: 5e13410156908d00eeb29c26d666ebb064a2bc94
+SHA256: f6201a3428f3b8e731c21beb48b786d456fe601936f4666244242426637f265f
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: permutation to block triangular form library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The BTF library is a software package for permuting a matrix into Block upper
+ Triangular Form. It includes a maximum transversal algorithm, which finds a
+ permutation of a square or rectangular matrix so that it has a zero-free
+ diagonal (if one exists); otherwise, it finds a maximal matching which
+ maximizes the number of nonzeros on the diagonal. The package also includes a
+ method for finding the strongly connected components of a graph. These two
+ methods together give the permutation to block upper triangular form.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libcamd2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 80
+Depends: libc6 (>= 2.2.5), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libcamd2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 23302
+MD5sum: 0b3ee9001ef32c0cf5771ef778a17b02
+SHA1: f41087620ef4ceda226e5d68c58e5295ea03b7f2
+SHA256: b771ae509a48132b2c00e050589abcc379c212c3777d0621e989898de4f144bf
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: symmetric approximate minimum degree library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The CAMD library provides a set of routines for pre-ordering sparse matrices
+ prior to Cholesky or LU factorization, using the approximate minimum degree
+ ordering algorithm with optional ordering constraints.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libccolamd2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 84
+Depends: libc6 (>= 2.4), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libccolamd2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 25234
+MD5sum: e49c57b80306740a6a2ad91b2ad7baad
+SHA1: 6af72a8df534a04d2024bb7fe88869297808e6a0
+SHA256: d8f24c71ee5e8da8fd633f1e6c78a1a6f70c5752b50f816dcae548a929a5cc0f
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: constrained column approximate library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The CCOLAMD library implements the "Constrained COLumn Approximate Minimum
+ Degree ordering" algorithm. It computes a permutation vector P such that the
+ LU factorization of A (:,P) tends to be sparser than that of A. The Cholesky
+ factorization of (A (:,P))'*(A (:,P)) will also tend to be sparser than that
+ of A'*A.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libcholmod3
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 941
+Depends: libamd2 (>= 1:4.5.2), libblas3 | libblas.so.3, libc6 (>= 2.7), libcamd2 (>= 1:4.5.2), libccolamd2 (>= 1:4.5.2), libcolamd2 (>= 1:4.5.2), libgomp1 (>= 4.9), liblapack3 | liblapack.so.3, libmetis5 (>= 5.1.0.dfsg), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libcholmod3_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 346430
+MD5sum: f43af0ebbb284d8fea1958fadae1839c
+SHA1: 199ef0442557e3da0398aadf49d16211e7ce4615
+SHA256: 440d5d208f1eeead716166203de85a973d102bd06d9dd8f46a11ce6f357a5d1d
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: sparse Cholesky factorization library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The CHOLMOD library provides a set of routines for factorizing sparse
+ symmetric positive definite matrices of the form A or AA', updating/downdating
+ a sparse Cholesky factorization, solving linear systems, updating/downdating
+ the solution to the triangular system Lx=b, and many other sparse matrix
+ functions for both symmetric and unsymmetric matrices. Its supernodal Cholesky
+ factorization relies on LAPACK and the Level-3 BLAS, and obtains a substantial
+ fraction of the peak performance of the BLAS.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libcolamd2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 68
+Depends: libc6 (>= 2.4), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libcolamd2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 18024
+MD5sum: 196aecf5d153f5314827faf66aaeca54
+SHA1: 22a3a3793d90cf5fd1e8cc24e170cdc008511b07
+SHA256: 6893bdfcd37c2e4110f3a8de4b536b9408613d8d01b99f9a468b5fd0cf245f89
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: column approximate minimum degree ordering library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The COLAMD library implements the "COLumn Approximate Minimum Degree ordering"
+ algorithm. It computes a permutation vector P such that the LU factorization
+ of A (:,P) tends to be sparser than that of A. The Cholesky factorization of
+ (A (:,P))'*(A (:,P)) will also tend to be sparser than that of A'*A.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libcxsparse3
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 218
+Depends: libc6 (>= 2.7)
+Filename: ./libcxsparse3_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 70806
+MD5sum: c280a9d7a255c7bb481be909e71cf1b6
+SHA1: af1b7e1a10fb33c2000975f4601f54968561feda
+SHA256: d78cb3f8599fc1352bc9450b432c5c7c6d42100d129e39f84566c812cf4b24f1
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: concise sparse matrix library
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The CXSparse library provides several matrix algorithms. The focus is on direct
+ methods; iterative methods and solvers for eigenvalue problems are beyond the
+ scope of this package.
+ .
+ The performance of the sparse factorization methods in CXSparse will not be
+ competitive with UMFPACK or CHOLMOD, but the codes are much more concise and
+ easy to understand. Other methods are competitive.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libklu1
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 222
+Depends: libamd2 (>= 1:4.5.2), libbtf1 (>= 1:4.5.2), libc6 (>= 2.4), libcolamd2 (>= 1:4.5.2), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libklu1_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 77634
+MD5sum: ad702eeca6088d2f641c9f7d097368ba
+SHA1: 570a0a8c54c499bf2fa65694f6c22c7cb3050cf4
+SHA256: f16a0091e5cb3c4023730ef0b98157d64b742ccb335f67b4503083e6beecaf22
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: circuit simulation sparse LU factorization library
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The KLU library provides routines for LU factorization, primarily for circuit
+ simulation.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libldl2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 52
+Depends: libc6 (>= 2.2.5)
+Filename: ./libldl2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 11706
+MD5sum: 4cc25aa91781c63d403b1b00ab198b9d
+SHA1: 04bf9e61bf883bdc48c03968b51872c193c840da
+SHA256: 275f3821a9c5be97e5bf8831b09cdfa918eb2ab9d949f52b21476b6e80b75dc5
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: simple LDL' factorization library for sparse matrices
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The LDL library provides routines for sparse LDL' factorization and solving.
+ These routines are not terrifically fast (they do not use dense matrix
+ kernels), but the code is very short and concise. The purpose is to illustrate
+ the algorithms in a very concise and readable manner, primarily for
+ educational purposes.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libmetis5
+Source: metis
+Version: 5.1.0.dfsg-7build2
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 437
+Depends: libc6 (>= 2.33)
+Filename: ./libmetis5_5.1.0.dfsg-7build2_amd64.deb
+Size: 180622
+MD5sum: f29a1255805351036f4d6a359920412a
+SHA1: 145a4f806751ff437b514c58c355375b5f5a09d0
+SHA256: 357ce72c2d3698feeb54212edfadd334e06789458cece8d61636e2dadb2fb080
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://glaros.dtc.umn.edu/gkhome/metis/metis/overview
+Description: Serial Graph Partitioning and Fill-reducing Matrix Ordering
+ METIS is a set of serial programs for partitioning graphs, partitioning finite
+ element meshes, and producing fill reducing orderings for sparse matrices.
+ The algorithms implemented in METIS are based on the multilevel
+ recursive-bisection, multilevel k-way, and multi-constraint partitioning
+ schemes.
+Original-Maintainer: Debian Science Maintainers <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libmongoose2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 107
+Depends: libc6 (>= 2.14), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 5.2), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libmongoose2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 33522
+MD5sum: 07e3e66f0a6d31093ca563619ae1e21d
+SHA1: ed9029c345d36cea64f9d66b5a1fc05384e3bd68
+SHA256: da0508dabcb9c0cdfda8821c4240ab7eb208bce6f62561179ac482af5a5f9f27
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: graph partitioning tool that can quickly compute edge cuts (shared library)
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ Mongoose is a graph partitioning library that can quickly compute edge cuts in
+ arbitrary graph. Given a graph with a vertex set and edge set, an edge cut is
+ a partitioning of the graph into two subgraphs that are balanced (contain the
+ same number of vertices) and the connectivity between the subgraphs is
+ minimized (few edges are in the cut).
+ .
+ This package contains the shared C++ library.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: librbio2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 92
+Depends: libc6 (>= 2.7), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./librbio2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 26560
+MD5sum: 75ba4b90f1d40ec1d4d071682c228d36
+SHA1: 1215c988ef18cac29dffc64559c2e89e32f2281b
+SHA256: 911c987489b4ae86f80a735aba59f513f768cb33695c9eca0ed20b0efc3d69ed
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: read/write sparse matrices in Rutherford/Boeing format
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ RBio is a library for reading/writing sparse matrices in the Rutherford/Boeing
+ format.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libsliplu1
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 128
+Depends: libamd2 (>= 1:4.5.2), libc6 (>= 2.29), libcolamd2 (>= 1:4.5.2), libgmp10 (>= 2:6.2.1+dfsg), libmpfr6 (>= 4.0.0), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libsliplu1_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 37090
+MD5sum: 1feb36798d4ed11ffe67575ccd4f3878
+SHA1: 9a5e514233f198f9626dbcca5f5f4245568c9034
+SHA256: cb590a9e927efc96690944bbdf7cb02849ba6adf1cf2c6b1537170f082b95ed5
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: solves sparse linear systems in exact arithmetic
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ SLIP LU is a software package designed to exactly solve unsymmetric sparse
+ linear systems, Ax = b, where A, b and x contain rational numbers. This
+ package performs a left-looking, roundoff-error-free (REF) LU factorization
+ PAQ = LDU, where L and U are integer, D is diagonal, and P and Q are row and
+ column permutations, respectively. Note that the matrix D is never explicitly
+ computed nor needed; thus this package uses only the matrices L and U.
+ .
+ This package relies on GNU GMP and MPRF for exact arithmetic computations.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libspqr2
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 218
+Depends: libblas3 | libblas.so.3, libc6 (>= 2.14), libcholmod3 (>= 1:4.5.2), libgcc-s1 (>= 4.0), liblapack3 | liblapack.so.3, libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libspqr2_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 71632
+MD5sum: ddbcc0d6f737843ec20cd5936a95fa13
+SHA1: da9c1ccd6afb91e1cc74a7eaa1900431365d5490
+SHA256: d107b150b105d4c646d98b9a130f2fadd5d125d5cc570469ed17d88da03c1d09
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: sparse QR factorization library
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ SuiteSparseQR (SPQR) is a multithreaded, multifrontal, rank-revealing sparse
+ QR factorization method.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libsuitesparse-dev
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 5171
+Depends: libamd2 (= 1:5.10.1+dfsg-4build1), libcamd2 (= 1:5.10.1+dfsg-4build1), libbtf1 (= 1:5.10.1+dfsg-4build1), libcolamd2 (= 1:5.10.1+dfsg-4build1), libccolamd2 (= 1:5.10.1+dfsg-4build1), libcholmod3 (= 1:5.10.1+dfsg-4build1), libcxsparse3 (= 1:5.10.1+dfsg-4build1), libklu1 (= 1:5.10.1+dfsg-4build1), libldl2 (= 1:5.10.1+dfsg-4build1), libmongoose2 (= 1:5.10.1+dfsg-4build1), libumfpack5 (= 1:5.10.1+dfsg-4build1), librbio2 (= 1:5.10.1+dfsg-4build1), libspqr2 (= 1:5.10.1+dfsg-4build1), libsliplu1 (= 1:5.10.1+dfsg-4build1), libsuitesparseconfig5 (= 1:5.10.1+dfsg-4build1), libblas-dev | libblas.so, liblapack-dev | liblapack.so
+Recommends: libgraphblas-dev
+Conflicts: libsuitesparse-metis-dev
+Replaces: libsuitesparse-metis-dev
+Filename: ./libsuitesparse-dev_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 1057674
+MD5sum: f5d3ccb5d27bd92231aaaa2ed1e6222b
+SHA1: cde1beaaf801745e7facae9c54926f02cc297e6c
+SHA256: 46834c804b105bdb627d5b1830e8edc0bf61dcc3c3cc29da848fcde08b1b3e23
+Section: libdevel
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: libraries for sparse matrices computations (development files)
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.  This package includes the following libraries:
+ .
+ AMD         approximate minimum degree ordering
+ .
+ CAMD        symmetric approximate minimum degree
+ .
+ BTF         permutation to block triangular form (beta)
+ .
+ COLAMD      column approximate minimum degree ordering
+ .
+ CCOLAMD     constrained column approximate minimum degree ordering
+ .
+ CHOLMOD     sparse Cholesky factorization
+ .
+ CXSparse    a concise sparse matrix package
+ .
+ KLU         sparse LU factorization, primarily for circuit simulation
+ .
+ LDL         a simple LDL' factorization
+ .
+ UMFPACK     sparse LU factorization
+ .
+ RBio        read/write sparse matrices in Rutherford/Boeing format
+ .
+ SPQR        sparse QR factorization
+ .
+ Mongoose    graph partitioning library that can quickly compute edge cuts
+ .
+ SLIP_LU     solves sparse linear systems in exact arithmetic
+ .
+ SuiteSparse_config    configuration routines for all the above packages.
+ .
+ This package contains the static libraries and header files.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libsuitesparseconfig5
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 55
+Depends: libc6 (>= 2.17)
+Filename: ./libsuitesparseconfig5_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 10380
+MD5sum: 8a066c186282bc34649078f7a53acfae
+SHA1: a77574badfbeae7e55a33147e9b2f2249a70beae
+SHA256: 5e0433af3c3a5fa0c20073804fc1f73834b34dd98633ad9ff0a33a28c350830b
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: configuration routines for all SuiteSparse modules
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The SuiteSparse_config library provides configuration routines that are common
+ to all SuiteSparse libraries.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
+Package: libumfpack5
+Source: suitesparse
+Version: 1:5.10.1+dfsg-4build1
+Architecture: amd64
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Installed-Size: 733
+Depends: libamd2 (>= 1:4.5.2), libblas3 | libblas.so.3, libc6 (>= 2.29), libcholmod3 (>= 1:4.5.2), libsuitesparseconfig5 (>= 1:5.0.0)
+Filename: ./libumfpack5_1%3a5.10.1+dfsg-4build1_amd64.deb
+Size: 250162
+MD5sum: 3c0a98e1a830a97d1c7e71cae13b3ed1
+SHA1: 44e8cbd4ebe032f0c323fc26ec786fa669b4b00c
+SHA256: 3cf270a12d0cf6f168c5866aaa440059421dcc210cfcaf15dc1cd450a08d3d8f
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: http://suitesparse.com
+Description: sparse LU factorization library
+ Suitesparse is a collection of libraries for computations involving
+ sparse matrices.
+ .
+ The UMFPACK library provides a set of routines solving sparse linear systems
+ via LU factorization.
+Original-Maintainer: Debian Science Team <debian-science-maintainers@lists.alioth.debian.org>
+
