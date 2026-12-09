@@ -1,4 +1,15 @@
 # Usage
+
+## Go2 框架配置
+
+在导航配置中选择 `local_planner: ego_planner_3d_go2`。默认 [planner.yaml](config/planner.yaml) 使用 8 m 高的地图。单层平地实验可以选用 [planner_flat.yaml](config/planner_flat.yaml)，水平膨胀为 0.30 m，垂直膨胀为一个 0.10 m 栅格，地图覆盖起始地面上方 0.60 m。两份配置都启用上游单机示例的多候选绕障搜索。平地配置的软避障距离为 0.70 m，碰撞代价权重为 2.0。
+
+在现有导航启动命令末尾添加以下参数即可选择平地配置。公共控制器由导航框架独立配置。
+
+```bash
+planner_config:="$(ros2 pkg prefix --share ego_planner_3d_go2)/config/planner_flat.yaml"
+```
+
 ## 1. Required Libraries 
 * vtk (A dependency library for PCL installation, need to check Qt during compilation)
 * PCL
