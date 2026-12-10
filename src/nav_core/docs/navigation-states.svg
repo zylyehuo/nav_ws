@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="663" viewBox="0 0 920 663"
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="761" viewBox="0 0 920 761"
      role="img" aria-labelledby="title desc" lang="zh-CN">
   <title id="title">导航任务状态与转换</title>
   <desc id="desc">从启动开始沿箭头阅读。任务运行时可规划、执行、重规划或受阻。到达检查决定成功、重试或失败。
@@ -20,8 +20,8 @@
       .action { fill: white; stroke: #8698a1; }
     </style>
   </defs>
-  <rect width="920" height="663" fill="white"/>
-  <rect x="10" y="12" width="900" height="405" rx="12" fill="#fbfcfd" stroke="#a8b8c1"/>
+  <rect width="920" height="761" fill="white"/>
+  <rect x="10" y="12" width="900" height="481" rx="12" fill="#fbfcfd" stroke="#a8b8c1"/>
   <text class="section" x="27" y="39" style="text-anchor:start">任务生命周期</text>
   <rect x="280" y="47" width="615" height="229" rx="10" fill="white" stroke="#779a90" stroke-dasharray="5 3"/>
   <text class="section" x="294" y="71" style="text-anchor:start">任务运行中</text>
@@ -42,11 +42,11 @@
   <text class="label" x="71" y="181" style="text-anchor:end">定位就绪</text>
   <path class="line" d="M174 142V204"/>
   <text class="label" x="165" y="182" style="text-anchor:end">超时</text>
-  <path class="line" d="M201 107H301"/>
-  <text class="label" x="252" y="97" style="text-anchor:middle">新目标</text>
-  <path class="line" d="M280 147H212V132H204"/>
-  <text class="label" x="242" y="167" style="text-anchor:middle">取消任务</text>
-  <text class="id" x="229" y="184">/nav/cancel</text>
+  <path class="line" d="M201 101H301"/>
+  <text class="label" x="245" y="90" style="text-anchor:middle">新目标</text>
+  <path class="line" d="M280 132H204"/>
+  <text class="label" x="238" y="155" style="text-anchor:middle">取消任务</text>
+  <text class="id" x="233" y="175">/nav/cancel</text>
   <path class="line" d="M280 233H204"/>
   <text class="label" x="242" y="223" style="text-anchor:middle">定位超时</text>
   <g>
@@ -80,9 +80,9 @@
   <text class="label" x="527" y="178" style="text-anchor:end">换目标或重规划</text>
   <path class="line" d="M610 210V145"/>
   <text class="label" x="620" y="178" style="text-anchor:start">恢复执行</text>
-  <path class="line" d="M321 276V330"/>
-  <text class="label" x="396" y="298" style="text-anchor:middle">轨迹结束、超差</text>
-  <text class="label" x="396" y="316" style="text-anchor:middle">且满足重试条件</text>
+  <path class="line" d="M308 276V330"/>
+  <text class="label" x="380" y="298" style="text-anchor:middle">轨迹结束、超差</text>
+  <text class="label" x="380" y="318" style="text-anchor:middle">且满足重试条件</text>
   <path class="line" d="M526 276V330"/>
   <text class="label" x="584" y="308" style="text-anchor:middle">容差内停稳</text>
   <path class="line" d="M746 276V330"/>
@@ -103,40 +103,45 @@
     <text class="name" x="799" y="354">任务失败</text>
     <text class="id" x="799" y="373">FAILED</text>
   </g>
-  <path class="line" d="M284 359H263V285H293V279"/>
-  <path class="line" d="M573 386V399H596"/>
-  <path class="line" d="M799 386V399H778"/>
-  <rect class="action" x="599" y="387" width="176" height="23" rx="5"/>
-  <text class="label" x="687" y="403" style="text-anchor:middle">新目标 → PLANNING</text>
-  <path class="line" d="M105 417V505"/>
-  <text class="label" x="98" y="466" style="text-anchor:end">/pause = true</text>
-  <path class="line" d="M274 508V420"/>
-  <text class="label" x="283" y="466" style="text-anchor:start">/pause = false</text>
-  <g>
-    <rect class="state" x="61" y="508" width="266" height="72" rx="6"/>
-    <text class="name" x="194" y="530">暂停</text>
-    <text class="id" x="194" y="549">PAUSED</text>
-    <text class="label" x="194" y="569">输出零速度，保留任务与计划</text>
-  </g>
-  <path class="line" d="M683 417V505"/>
-  <text class="label" x="694" y="466" style="text-anchor:start">/emergency_stop = true</text>
-  <g>
-    <rect class="stop" x="545" y="508" width="277" height="72" rx="6"/>
-    <text class="name" x="683" y="530">外部急停</text>
-    <text class="id" x="683" y="549">EMERGENCY_STOP</text>
-    <text class="label" x="683" y="569">立即停车，清除目标与计划</text>
-  </g>
-  <path class="line" d="M327 542H542"/>
-  <text class="label" x="436" y="530" style="text-anchor:middle">外部急停优先</text>
-  <path class="line" d="M615 580V595H528V618"/>
-  <path class="line" d="M751 580V595H822V618"/>
-  <text class="label" x="684" y="606" style="text-anchor:middle">解除急停后检查定位</text>
-  <g>
-    <rect class="action" x="421" y="620" width="214" height="42" rx="6"/>
-    <text class="name" x="528" y="642">定位有效 → 等待新目标</text>
-  </g>
-  <g>
-    <rect class="action" x="706" y="620" width="202" height="42" rx="6"/>
-    <text class="name" x="807" y="642">定位无效 → 等待定位</text>
+  <path class="line" d="M452 332V279"/>
+  <!-- The terminal states share one transition for a new goal. -->
+  <path d="M573 386V410H799V386" fill="none" stroke="#415b69" stroke-width="1.55"/>
+  <circle cx="686" cy="410" r="2.5" fill="#415b69"/>
+  <path class="line" d="M686 410V440"/>
+  <text class="label" x="703" y="432" style="text-anchor:start">收到新目标</text>
+  <rect class="state" x="607" y="443" width="158" height="36" rx="6"/>
+  <text class="name" x="686" y="467">规划中 <tspan class="id">PLANNING</tspan></text>
+  <g transform="translate(0 76)">
+    <path class="line" d="M105 417V505"/>
+    <text class="label" x="98" y="466" style="text-anchor:end">/pause = true</text>
+    <path class="line" d="M274 508V420"/>
+    <text class="label" x="283" y="466" style="text-anchor:start">/pause = false</text>
+    <g>
+      <rect class="state" x="61" y="508" width="266" height="72" rx="6"/>
+      <text class="name" x="194" y="530">暂停</text>
+      <text class="id" x="194" y="549">PAUSED</text>
+      <text class="label" x="194" y="569">输出零速度，保留任务与计划</text>
+    </g>
+    <path class="line" d="M683 417V505"/>
+    <text class="label" x="694" y="466" style="text-anchor:start">/emergency_stop = true</text>
+    <g>
+      <rect class="stop" x="545" y="508" width="277" height="72" rx="6"/>
+      <text class="name" x="683" y="530">外部急停</text>
+      <text class="id" x="683" y="549">EMERGENCY_STOP</text>
+      <text class="label" x="683" y="569">立即停车，清除目标与计划</text>
+    </g>
+    <path class="line" d="M327 542H542"/>
+    <text class="label" x="436" y="530" style="text-anchor:middle">外部急停优先</text>
+    <path class="line" d="M615 580V595H528V618"/>
+    <path class="line" d="M751 580V595H822V618"/>
+    <text class="label" x="684" y="606" style="text-anchor:middle">解除急停后检查定位</text>
+    <g>
+      <rect class="action" x="421" y="620" width="214" height="42" rx="6"/>
+      <text class="name" x="528" y="647">定位有效 → 等待新目标</text>
+    </g>
+    <g>
+      <rect class="action" x="706" y="620" width="202" height="42" rx="6"/>
+      <text class="name" x="807" y="647">定位无效 → 等待定位</text>
+    </g>
   </g>
 </svg>
