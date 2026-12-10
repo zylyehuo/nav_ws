@@ -30,7 +30,7 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 | --- | --- |
 | [nav_core](src/nav_core) | 读取框架配置并启动所选节点。任务管理器接收目标、转发计划，在暂停或急停时控制最终速度输出。 |
 | [nav_localization](src/nav_localization) | 根据传感器数据估计机器人位姿，为导航提供定位里程计和配准点云。 |
-| [nav_mapping](src/nav_mapping) | 独立运行建图算法，将雷达和 IMU 数据建成点云地图，供后续有图定位使用。 |
+| [nav_mapping](src/nav_mapping) | 运行建图算法，将雷达和 IMU 数据建成点云地图，供后续有图定位使用。 |
 | [nav_perception](src/nav_perception) | 为独立感知模块预留。 |
 | [nav_planning](src/nav_planning) | 全局规划器根据目标生成 `/global_plan`，局部规划器结合机器人状态与环境观测生成 `/local_plan`。 |
 | [nav_optimizer](src/nav_optimizer) | 为独立的路径或轨迹优化器预留。默认由 `nav_core` 将局部计划原样转发到 `/opt_plan`。 |
@@ -48,7 +48,7 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 | 局部规划 | [SCAN-Planner](src/nav_planning/local_planner/scan_planner_go2)、[EGO-Planner-2D](src/nav_planning/local_planner/ego_planner_2d_go2)、[EGO-Planner-3D](src/nav_planning/local_planner/ego_planner_3d_go2)、[ART-Planner](src/nav_planning/local_planner/art_planner_go2)、[CMU-Planner](src/nav_planning/local_planner/cmu_planner_go2) |
 | 跟踪控制 | [pid_go2_controller](src/nav_control/pid/pid_go2_controller) |
 | 定位 | [Super-LIO](src/nav_localization/super_lio)、[FAST-LIO2](src/nav_localization/fast_lio2)、[Elevator-LIO](src/nav_localization/elevator_lio)、[SuperOdom](src/nav_localization/superodom) |
-| 独立建图 | [CT-LIO](src/nav_mapping/ct_lio)、[LIGO](src/nav_mapping/ligo)、[FAST-LIO2](src/nav_mapping/fast_lio2) |
+| 建图 | [CT-LIO](src/nav_mapping/ct_lio)、[LIGO](src/nav_mapping/ligo)、[FAST-LIO2](src/nav_mapping/fast_lio2) |
 
 ## 安装与构建
 
@@ -115,7 +115,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 - [Super-LIO](https://github.com/Liansheng-Wang/Super-LIO)、[Elevator-LIO](https://github.com/xiaofan4122/Elevator-LIO)、[SuperOdom](https://github.com/superxslam/SuperOdom) 提供激光雷达与 IMU 定位算法。
 - [FAST-LIO](https://github.com/hku-mars/FAST_LIO) 提供 FAST-LIO2 原始实现，[FAST_LIO_ROS2](https://github.com/Ericsii/FAST_LIO_ROS2) 提供 ROS 2 移植。
-- [CT-LIO](https://github.com/chengwei0427/ct-lio) 和 [LIGO](https://github.com/Joanna-HE/LIGO.) 提供独立建图算法。
+- [CT-LIO](https://github.com/chengwei0427/ct-lio) 和 [LIGO](https://github.com/Joanna-HE/LIGO.) 提供建图算法。
 
 **局部规划**
 
