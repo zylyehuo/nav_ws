@@ -1,6 +1,0 @@
-# Feedback gains from upstream art_planner_ros/scripts/path_follower.py.
-# Shared NavPlan feedforward and actuator limits remain in effect.
-pid_go2_controller:
-  ros__parameters:
-    kp_pos_path: 2.0
-    kp_yaw: 5.0

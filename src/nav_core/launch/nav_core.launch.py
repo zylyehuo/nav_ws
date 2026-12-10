@@ -120,14 +120,6 @@ def setup(context):
         raise ValueError(
             'controller is required: select a registered controller; disabling is not supported'
         )
-    controller_spec = resolve('controller', controller)
-    # Controller overrides are selected independently of the planning stages.
-    controller_config = modules.get('controller_config')
-    if controller_config:
-        profile = Path(launch_value('config')).resolve().parent / controller_config
-        if not profile.is_file():
-            raise ValueError(f'Controller parameter file does not exist: {profile}')
-        controller_spec['parameter_files'] = [str(profile)]
     common = {'use_sim_time': value('use_sim_time').lower() == 'true'}
     topics = {
         '/odom': value('odom_topic'),
@@ -285,7 +277,7 @@ def setup(context):
         )
     if optimizer is not False:
         nodes.append(module_node(resolve('optimizer', optimizer)))
-    nodes.append(module_node(controller_spec))
+    nodes.append(module_node(resolve('controller', controller)))
     rviz_config = str(share / 'rviz/nav_core.rviz')
     viewer_args = [
         '--gpu-rendering' if value('rviz_gpu').lower() == 'true' else '--cpu-rendering',

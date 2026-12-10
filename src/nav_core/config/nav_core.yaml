@@ -5,7 +5,6 @@ global_planner: false  # false / fixed_route_planner
 local_planner: scan_planner_go2
 plan_optimizer: false
 controller: pid_go2_controller  # 五个局部规划器共用；必选，不能为 false
-controller_config: ''  # 留空使用控制器包的默认参数；可填写相对此文件的路径或绝对路径
 
 # 任务到达判定
 goal_tolerance: 0.20  # 单位 m；定位位置与最终目标的三维距离小于此值时，任务到达
