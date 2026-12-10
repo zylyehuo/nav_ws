@@ -11,6 +11,9 @@
 
 #include <Eigen/Eigen>
 #include <algorithm>
+#include <deque>
+#include <optional>
+#include <utility>
 #include <iostream>
 #include "nav_msgs/msg/path.hpp"
 #include "nav_msgs/msg/odometry.hpp"
@@ -49,6 +52,9 @@ namespace ego_planner
     bool execution_frozen_{false};
     bool active_plan_is_hold_{false};
     rclcpp::Time last_execution_update_{0, 0, RCL_ROS_TIME};
+    rclcpp::Time odom_stamp_{0, 0, RCL_ROS_TIME};
+    std::deque<std::pair<rclcpp::Time, double>> execution_phases_;
+    std::optional<double> phaseAtOdometryStamp(const rclcpp::Time &now, double phase);
     std::string nav_frame_;
     rclcpp::Subscription<nav_interfaces::msg::NavPlan>::SharedPtr reference_sub_;
     void activateGlobalReference(const Eigen::Vector3d &next_wp);

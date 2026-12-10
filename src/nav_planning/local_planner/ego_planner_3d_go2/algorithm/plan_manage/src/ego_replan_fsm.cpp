@@ -3,6 +3,7 @@
 #include <ego_planner/ego_replan_fsm.h>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 
 namespace ego_planner
@@ -337,6 +338,7 @@ namespace ego_planner
 
   void EGOReplanFSM::odometryCallback(const std::shared_ptr<const nav_msgs::msg::Odometry> &msg)
   {
+    odom_stamp_ = rclcpp::Time(msg->header.stamp, node_->get_clock()->get_clock_type());
     odom_pos_(0) = msg->pose.pose.position.x;
     odom_pos_(1) = msg->pose.pose.position.y;
     odom_pos_(2) = msg->pose.pose.position.z;
@@ -575,6 +577,31 @@ namespace ego_planner
     cout << "[FSM]: state: " + state_str[int(exec_state_)] << endl;
   }
 
+  // Match a measured pose to the execution phase of this spline at the sensor
+  // stamp. During in-place turns the measurement clock advances while the spline is paused.
+  std::optional<double> EGOReplanFSM::phaseAtOdometryStamp(const rclcpp::Time &now, double phase)
+  {
+    if (!execution_phases_.empty() && now < execution_phases_.back().first)
+      execution_phases_.clear();
+    if (execution_phases_.empty() || now > execution_phases_.back().first)
+      execution_phases_.emplace_back(now, phase);
+
+    // Keep one bracketing interval for delayed odometry. nav_core already
+    // stops execution when localization is stale.
+    while (execution_phases_.size() > 1 && (now - execution_phases_[1].first).seconds() > 1.0)
+      execution_phases_.pop_front();
+    if (odom_stamp_ < execution_phases_.front().first || odom_stamp_ > now)
+      return std::nullopt;
+
+    const auto next = std::lower_bound(execution_phases_.begin(), execution_phases_.end(), odom_stamp_,
+        [](const auto &sample, const rclcpp::Time &stamp) { return sample.first < stamp; });
+    if (next->first == odom_stamp_)
+      return next->second;
+    const auto &prev = *std::prev(next);
+    const double fraction = (odom_stamp_ - prev.first).seconds() / (next->first - prev.first).seconds();
+    return prev.second + fraction * (next->second - prev.second);
+  }
+
   void EGOReplanFSM::execFSMCallback()
   {
     // The shared Go2 controller pauses reference time while turning in place.
@@ -605,11 +632,15 @@ namespace ego_planner
     // blocked robot. Stop before reusing upstream's fail-safe transition to
     // GEN_NEW_TRAJ, which seeds planning from measured odometry. A transient
     // tracking error alone does not prove that the navigation goal is infeasible.
-    if (have_odom_ && (exec_state_ == EXEC_TRAJ || exec_state_ == REPLAN_TRAJ)) {
-      auto &info = planner_manager_->local_data_;
-      const double t = std::clamp((execution_now - info.start_time_).seconds(),
-                                 0.0, info.duration_);
-      const Eigen::Vector3d reference = info.position_traj_.evaluateDeBoorT(t);
+    auto &info = planner_manager_->local_data_;
+    std::optional<double> measured_phase;
+    if (have_odom_ && plan_identity_valid_ && !active_plan_is_hold_ &&
+        (exec_state_ == EXEC_TRAJ || exec_state_ == REPLAN_TRAJ)) {
+      const double phase = std::clamp((execution_now - info.start_time_).seconds(), 0.0, info.duration_);
+      measured_phase = phaseAtOdometryStamp(execution_now, phase);
+    }
+    if (measured_phase) {
+      const Eigen::Vector3d reference = info.position_traj_.evaluateDeBoorT(*measured_phase);
       const Eigen::Vector3d tracking_error = reference - odom_pos_;
       const double error = tracking_error.norm();
       if (error > max_tracking_error_) {
@@ -1172,6 +1203,10 @@ namespace ego_planner {
       pose.pose.orientation.w = 1;
       result.path.poses.push_back(pose);
     }
+    // A pose from the preceding plan cannot measure tracking of its replacement.
+    execution_phases_.clear();
+    if (!hold)
+      execution_phases_.emplace_back(planner_manager_->local_data_.start_time_, 0.0);
     active_plan_header_ = result.path.header;
     plan_identity_valid_ = true;
     controller_completed_ = false;
