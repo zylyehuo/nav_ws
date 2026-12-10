@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Yiliang Zhou. Apache-2.0.
 """Algorithm-independent task orchestration and visualization."""
-from pathlib import Path
-import yaml
 import math
 import os
+from pathlib import Path
+
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
@@ -12,9 +13,9 @@ from launch.actions import (
     IncludeLaunchDescription,
     SetEnvironmentVariable,
 )
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch.conditions import IfCondition
 from launch_ros.actions import Node
 
 
@@ -63,12 +64,14 @@ IMPLEMENTATIONS = {
         }
     },
     'local': {
-        'scan_planner_go2': {'launch': 'local_planner.launch.py'},
-        'ego_planner_2d_go2': {'launch': 'local_planner.launch.py'},
-        **{
-            name: {'launch': 'local_planner.launch.py'}
-            for name in ('ego_planner_3d_go2', 'art_planner_go2', 'cmu_planner_go2')
-        },
+        name: {'launch': 'local_planner.launch.py'}
+        for name in (
+            'scan_planner_go2',
+            'ego_planner_2d_go2',
+            'ego_planner_3d_go2',
+            'art_planner_go2',
+            'cmu_planner_go2',
+        )
     },
     'optimizer': {},  # Register only genuinely independent path post-processors.
     'controller': {
@@ -78,6 +81,143 @@ IMPLEMENTATIONS = {
         },
     },
 }
+
+
+def topic_remappings(value):
+    topics = {
+        '/odom': value('odom_topic'),
+        '/sensor_pose': value('sensor_pose_topic'),
+        '/lidar_points': value('cloud_topic'),
+        '/raw_cloud': value('raw_cloud_topic'),
+        '/imu': value('imu_topic'),
+        '/global_plan': value('global_plan_topic'),
+        '/local_plan': value('local_plan_topic'),
+        '/opt_plan': value('opt_plan_topic'),
+        '/pause': value('pause_topic'),
+        '/emergency_stop': value('emergency_stop_topic'),
+        '/cmd_vel': value('cmd_vel_topic'),
+        '/controller/cmd_vel': value('controller_cmd_topic'),
+        '/map': value('occupancy_map_topic'),
+        '/goal_pose': value('goal_topic'),
+        '/tf': value('tf_topic'),
+        '/tf_static': value('tf_static_topic'),
+    }
+    for stage in ("global_plan", "local_plan", "opt_plan"):
+        topics["/" + stage + "/visualization"] = value(stage + "_topic") + "/visualization"
+    topics['/global_plan/points'] = value('global_plan_topic') + '/points'
+    return topics
+
+
+def odometry_nodes(transform, value, common):
+    if not transform.get('enabled', False):
+        return []
+
+    nodes = []
+    parent = transform['frame_id']
+    child = transform['child_frame_id']
+    xyz = transform['translation']
+    rpy = transform['rotation_rpy']
+    if not parent or not child or parent == child or child != value('robot_base_frame'):
+        raise ValueError(
+            'TF requires distinct frames and child_frame_id must equal robot_base_frame'
+        )
+    if len(xyz) != 3 or len(rpy) != 3 or not all(math.isfinite(float(x)) for x in xyz + rpy):
+        raise ValueError('Extrinsics require three finite translation and RPY values')
+    if value('localization_odom_topic') == value('odom_topic'):
+        raise ValueError('Localization input and robot odometry output must differ')
+    nodes.append(
+        Node(
+            package='nav_core',
+            executable='odom_robo',
+            output='screen',
+            parameters=[
+                common,
+                {
+                    'frame_id': parent,
+                    'child_frame_id': child,
+                    'translation': [float(x) for x in xyz],
+                    'rotation_rpy': [float(x) for x in rpy],
+                },
+            ],
+            remappings=[
+                ('localization_odom', value('localization_odom_topic')),
+                ('robot_odom', value('odom_topic')),
+            ],
+        )
+    )
+    if transform.get('publish_tf', True):
+        nodes.append(
+            Node(
+                package='tf2_ros',
+                executable='static_transform_publisher',
+                name='odom_robo_tf',
+                parameters=[common],
+                arguments=[
+                    '--frame-id',
+                    parent,
+                    '--child-frame-id',
+                    child,
+                    '--x',
+                    str(xyz[0]),
+                    '--y',
+                    str(xyz[1]),
+                    '--z',
+                    str(xyz[2]),
+                    '--roll',
+                    str(rpy[0]),
+                    '--pitch',
+                    str(rpy[1]),
+                    '--yaw',
+                    str(rpy[2]),
+                ],
+                remappings=[
+                    ('/tf', value('tf_topic')),
+                    ('/tf_static', value('tf_static_topic')),
+                ],
+            )
+        )
+    return nodes
+
+
+def rviz_node(context, share, value, common, remaps, modules):
+    rviz_config = str(share / 'rviz/nav_core.rviz')
+    viewer_args = [
+        '--gpu-rendering' if value('rviz_gpu').lower() == 'true' else '--cpu-rendering',
+        '--show-robot-model'
+        if value('rviz_robot_model').lower() == 'true'
+        else '--hide-robot-model',
+        '--show-tf' if value('rviz_tf').lower() == 'true' else '--hide-tf',
+    ]
+    return Node(
+        package='rviz_plugins',
+        executable='nav_rviz',
+        name='nav_rviz',
+        condition=IfCondition(LaunchConfiguration('rviz')),
+        arguments=viewer_args
+        + ['-d', rviz_config]
+        + (
+            ['-f', value('rviz_frame')]
+            if context.launch_configurations.get('rviz_frame', '')
+            else []
+        ),
+        parameters=[
+            common,
+            {
+                f'configuration.{name}': '关闭'
+                if modules.get(name, False) is False
+                else modules[name]
+                for name in ('global_planner', 'local_planner', 'plan_optimizer', 'controller')
+            },
+        ],
+        remappings=[
+            ('/robot_description', value('robot_description_topic')),
+            ('/lidar_points', value('raw_cloud_topic')),
+            ('/lio/cloud_world', value('cloud_topic')),
+            ('/lio/global_map', value('map_cloud_topic')),
+            ('/lio/path', value('robot_path_topic')),
+        ]
+        + [(a, b) for a, b in remaps if a != '/lidar_points'],
+    )
 
 
 def setup(context):
@@ -121,27 +261,7 @@ def setup(context):
             'controller is required: select a registered controller; disabling is not supported'
         )
     common = {'use_sim_time': value('use_sim_time').lower() == 'true'}
-    topics = {
-        '/odom': value('odom_topic'),
-        '/sensor_pose': value('sensor_pose_topic'),
-        '/lidar_points': value('cloud_topic'),
-        '/raw_cloud': value('raw_cloud_topic'),
-        '/imu': value('imu_topic'),
-        '/global_plan': value('global_plan_topic'),
-        '/local_plan': value('local_plan_topic'),
-        '/opt_plan': value('opt_plan_topic'),
-        '/pause': value('pause_topic'),
-        '/emergency_stop': value('emergency_stop_topic'),
-        '/cmd_vel': value('cmd_vel_topic'),
-        '/controller/cmd_vel': value('controller_cmd_topic'),
-        '/map': value('occupancy_map_topic'),
-        '/goal_pose': value('goal_topic'),
-        '/tf': value('tf_topic'),
-        '/tf_static': value('tf_static_topic'),
-    }
-    for stage in ("global_plan", "local_plan", "opt_plan"):
-        topics["/" + stage + "/visualization"] = value(stage + "_topic") + "/visualization"
-    topics['/global_plan/points'] = value('global_plan_topic') + '/points'
+    topics = topic_remappings(value)
     remaps = list(topics.items())
 
     def substitute(v):
@@ -186,71 +306,8 @@ def setup(context):
             ],
         )
     ]
-    transform = modules.get('odom_robo', {})
-    if transform.get('enabled', False):
-        parent = transform['frame_id']
-        child = transform['child_frame_id']
-        xyz = transform['translation']
-        rpy = transform['rotation_rpy']
-        if not parent or not child or parent == child or child != value('robot_base_frame'):
-            raise ValueError(
-                'TF requires distinct frames and child_frame_id must equal robot_base_frame'
-            )
-        if len(xyz) != 3 or len(rpy) != 3 or not all(math.isfinite(float(x)) for x in xyz + rpy):
-            raise ValueError('Extrinsics require three finite translation and RPY values')
-        if value('localization_odom_topic') == value('odom_topic'):
-            raise ValueError('Localization input and robot odometry output must differ')
-        nodes.append(
-            Node(
-                package='nav_core',
-                executable='odom_robo',
-                output='screen',
-                parameters=[
-                    common,
-                    {
-                        'frame_id': parent,
-                        'child_frame_id': child,
-                        'translation': [float(x) for x in xyz],
-                        'rotation_rpy': [float(x) for x in rpy],
-                    },
-                ],
-                remappings=[
-                    ('localization_odom', value('localization_odom_topic')),
-                    ('robot_odom', value('odom_topic')),
-                ],
-            )
-        )
-        if transform.get('publish_tf', True):
-            nodes.append(
-                Node(
-                    package='tf2_ros',
-                    executable='static_transform_publisher',
-                    name='odom_robo_tf',
-                    parameters=[common],
-                    arguments=[
-                        '--frame-id',
-                        parent,
-                        '--child-frame-id',
-                        child,
-                        '--x',
-                        str(xyz[0]),
-                        '--y',
-                        str(xyz[1]),
-                        '--z',
-                        str(xyz[2]),
-                        '--roll',
-                        str(rpy[0]),
-                        '--pitch',
-                        str(rpy[1]),
-                        '--yaw',
-                        str(rpy[2]),
-                    ],
-                    remappings=[
-                        ('/tf', value('tf_topic')),
-                        ('/tf_static', value('tf_static_topic')),
-                    ],
-                )
-            )
+    nodes.extend(odometry_nodes(modules.get('odom_robo', {}), value, common))
+
     if global_planner is not False:
         spec = resolve('global', global_planner)
         if value('global_planner_config'):
@@ -278,56 +335,13 @@ def setup(context):
     if optimizer is not False:
         nodes.append(module_node(resolve('optimizer', optimizer)))
     nodes.append(module_node(resolve('controller', controller)))
-    rviz_config = str(share / 'rviz/nav_core.rviz')
-    viewer_args = [
-        '--gpu-rendering' if value('rviz_gpu').lower() == 'true' else '--cpu-rendering',
-        '--show-robot-model'
-        if value('rviz_robot_model').lower() == 'true'
-        else '--hide-robot-model',
-        '--show-tf' if value('rviz_tf').lower() == 'true' else '--hide-tf',
-    ]
     if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_cyclonedds_cpp' and not os.environ.get(
         'CYCLONEDDS_URI'
     ):
         nodes.insert(
             0, SetEnvironmentVariable('CYCLONEDDS_URI', (share / 'config/cyclonedds.xml').as_uri())
         )
-    nodes.append(
-        Node(
-            package='rviz_plugins',
-            executable='nav_rviz',
-            name='nav_rviz',
-            condition=IfCondition(LaunchConfiguration('rviz')),
-            arguments=viewer_args
-            + ['-d', rviz_config]
-            + (
-                ['-f', value('rviz_frame')]
-                if context.launch_configurations.get('rviz_frame', '')
-                else []
-            ),
-            parameters=[
-                common,
-                {
-                    'configuration.global_planner': "关闭"
-                    if global_planner is False
-                    else global_planner,
-                    'configuration.local_planner': "关闭"
-                    if local_planner is False
-                    else local_planner,
-                    'configuration.plan_optimizer': "关闭" if optimizer is False else optimizer,
-                    'configuration.controller': controller,
-                },
-            ],
-            remappings=[
-                ('/robot_description', value('robot_description_topic')),
-                ('/lidar_points', value('raw_cloud_topic')),
-                ('/lio/cloud_world', value('cloud_topic')),
-                ('/lio/global_map', value('map_cloud_topic')),
-                ('/lio/path', value('robot_path_topic')),
-            ]
-            + [(a, b) for a, b in remaps if a != '/lidar_points'],
-        )
-    )
+    nodes.append(rviz_node(context, share, value, common, remaps, modules))
     return nodes
 
 

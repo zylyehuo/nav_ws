@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+
 namespace go2_sim {
 // Go2: hip lateral offset 0.0955 m; thigh and calf each 0.213 m.
 inline std::array<double, 3> inverseLeg(double x, double y, double z, double side) {
@@ -15,6 +16,7 @@ inline std::array<double, 3> inverseLeg(double x, double y, double z, double sid
       std::atan2(-x, d) - std::atan2(.213 * std::sin(calf), .213 * (1 + std::cos(calf)));
   return {hip, thigh, calf};
 }
+
 inline std::array<double, 3> gaitLeg(int leg, double phase, double vx, double vy, double wz,
                                      double height) {
   const double side = leg % 2 == 0 ? 1. : -1.;
@@ -34,4 +36,4 @@ inline std::array<double, 3> gaitLeg(int leg, double phase, double vx, double vy
   }
   return inverseLeg(ux * offset, side * .0955 + uy * offset, -(height - .02) + lift, side);
 }
-}
+} // namespace go2_sim

@@ -1,49 +1,49 @@
 # 导航模块选择
 global_planner: false  # false / fixed_route_planner
-# 局部规划器可选 false、scan_planner_go2、ego_planner_2d_go2、
-# ego_planner_3d_go2、art_planner_go2 或 cmu_planner_go2。
+# 可选 false、scan_planner_go2、ego_planner_2d_go2、ego_planner_3d_go2、
+# art_planner_go2 或 cmu_planner_go2。
 local_planner: scan_planner_go2
 plan_optimizer: false
-controller: pid_go2_controller  # 五个局部规划器共用；必选，不能为 false
+controller: pid_go2_controller  # 必选
 
-# 任务到达判定
-goal_tolerance: 0.20  # 单位 m；机身停稳且定位位置与最终目标的三维距离小于此值时，任务到达
+# 到达容差（m）。机身停稳且定位位置与最终目标的三维距离小于此值时，任务到达。
+goal_tolerance: 0.20
 
-# T_imu_base：机器人本体坐标系在定位 IMU 坐标系中的位姿。
+# 机器人本体在定位 IMU 坐标系中的位姿（T_imu_base）
 odom_robo:
   enabled: true
   frame_id: imu
-  child_frame_id: base_link  # 机器人本体参考系，导航从这里读取；填写机器人 TF 中实际使用的名称
-  translation: [0.0, 0.0, 0.0]  # metres
-  rotation_rpy: [0.0, 0.0, 0.0]  # radians, roll/pitch/yaw
+  child_frame_id: base_link  # 导航使用的本体坐标系，与机器人 TF 一致
+  translation: [0.0, 0.0, 0.0]  # m
+  rotation_rpy: [0.0, 0.0, 0.0]  # rad，依次为 roll、pitch、yaw
   publish_tf: true
 
-# 外部接口
 interfaces:
-  # ── 共用坐标系 ──
-  global_frame: map  # 导航使用的全局参考系，填写定位里程计的 header.frame_id；目标点与配准点云须使用相应坐标系
+  # 全局坐标系。使用定位里程计的 header.frame_id，目标与世界系点云也使用此坐标系。
+  global_frame: map
 
-  # ── 定位输出 · 里程计与配准点云 ──
-  localization_odom_topic: /lio/odom  # 外部定位原始里程计，供 odom_robo 转换；改为定位节点实际输出话题
-  cloud_topic: /lio/cloud_world  # 定位处理后的点云；与 raw_cloud_topic 分开，规划器内部决定使用哪类输入
-  sensor_pose_topic: /lio/cloud_odom  # 与规划点云对应的传感器位姿里程计；改话题时须保持时间戳、坐标系及外参一致
-  cloud_is_world: 'true'  # true：点坐标已在 global_frame；false：点在传感器局部系，需匹配 sensor_pose_topic
+  # 定位输出
+  localization_odom_topic: /lio/odom  # 输入 odom_robo 的原始定位里程计
+  cloud_topic: /lio/cloud_world  # 配准点云
+  sensor_pose_topic: /lio/cloud_odom  # 与点云时间戳、坐标系和外参匹配的传感器位姿
+  # 'true' 表示点已在 global_frame 中，'false' 表示需用 sensor_pose_topic 转换。
+  cloud_is_world: 'true'
 
-  # ── 原始传感器 · 雷达与 IMU ──
-  raw_cloud_topic: /utlidar/cloud  # 原始雷达点云；需要原始数据的规划器按需订阅，也用于仿真输出和显示
-  lidar_frame: utlidar_lidar  # 雷达坐标系；须与原始点云 header.frame_id 和 TF 中的雷达坐标系一致
+  # 原始传感器。坐标系须与驱动消息的 header.frame_id 和 TF 一致。
+  raw_cloud_topic: /utlidar/cloud  # 供需要原始点云的规划器、仿真及显示使用
+  lidar_frame: utlidar_lidar
 
-  imu_topic: /utlidar/imu  # 原始 IMU 话题
-  imu_frame: utlidar_imu  # 原始 IMU 测量参考系，须与驱动的 header.frame_id 及 TF 一致
+  imu_topic: /utlidar/imu
+  imu_frame: utlidar_imu
 
-  # ── 定位可视化 · RViz 地图与历史轨迹 ──
-  map_cloud_topic: /lio/global_map  # 有图定位发布的全局点云地图，供 RViz 显示；不是规划二维栅格地图
-  robot_path_topic: /lio/path  # 定位发布的历史运动轨迹，供 RViz 显示；不是规划路径
+  # 定位可视化
+  map_cloud_topic: /lio/global_map  # 有图定位发布的三维点云地图
+  robot_path_topic: /lio/path  # 定位发布的历史运动轨迹
 
-  # ── 二维地图输入 ──
-  occupancy_map_topic: /map  # 二维占用栅格 OccupancyGrid 接口；仅由需要该输入的模块使用，不是三维点云话题
+  # 二维规划地图
+  occupancy_map_topic: /map  # nav_msgs/OccupancyGrid，按模块需要订阅
 
-  # ── 导航急停输入与底盘速度输出 ──
-  pause_topic: /pause  # std_msgs/Bool。默认 false；true 暂停底盘输出，false 继续当前任务
-  emergency_stop_topic: /emergency_stop  # std_msgs/Bool。默认 false；true 立即发零速度并取消任务，解除后需重新下发目标
-  cmd_vel_topic: /cmd_vel  # 导航最终速度输出 Twist；连接底层运动控制器或仿真，改为底层实际订阅话题
+  # 运动控制。两个开关均为 std_msgs/Bool，默认 false。
+  pause_topic: /pause  # true 暂停输出，false 继续当前任务
+  emergency_stop_topic: /emergency_stop  # true 停车并清除任务，解除后需重新下发目标
+  cmd_vel_topic: /cmd_vel  # geometry_msgs/Twist，底盘或仿真接收最终速度指令

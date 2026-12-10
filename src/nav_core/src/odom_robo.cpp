@@ -14,11 +14,13 @@ class OdomRobo final : public rclcpp::Node {
   Matrix6 twist_j_;
   rclcpp::Publisher<Odom>::SharedPtr pub_;
   rclcpp::Subscription<Odom>::SharedPtr sub_;
+
   static Eigen::Matrix3d skew(const Eigen::Vector3d &v) {
     Eigen::Matrix3d m;
     m << 0, -v.z(), v.y(), v.z(), 0, -v.x(), -v.y(), v.x(), 0;
     return m;
   }
+
   void callback(const Odom::ConstSharedPtr &msg) {
     if (!msg->child_frame_id.empty() && msg->child_frame_id != parent_) {
       RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 5000,
@@ -99,6 +101,7 @@ public:
                                      std::bind(&OdomRobo::callback, this, std::placeholders::_1));
   }
 };
+
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<OdomRobo>());

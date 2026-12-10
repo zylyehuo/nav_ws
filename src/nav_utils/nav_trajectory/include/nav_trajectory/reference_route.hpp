@@ -63,7 +63,9 @@ public:
     return points_.back();
   }
 
-  const Eigen::Vector3d &end() const { return points_.back(); }
+  const Eigen::Vector3d &end() const {
+    return points_.back();
+  }
 
 private:
   std::vector<Eigen::Vector3d> points_;

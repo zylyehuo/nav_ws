@@ -5,29 +5,33 @@
   <description>Nav task modes, state machine and reference management</description>
   <maintainer email="zyl_0606@163.com">Yiliang Zhou</maintainer>
   <license>Apache-2.0</license>
+
   <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>eigen</depend>
   <depend>geometry_msgs</depend>
+  <depend>launch_ros</depend>
+  <depend>nav_interfaces</depend>
   <depend>nav_msgs</depend>
-  <depend>visualization_msgs</depend>
+  <depend>python3-yaml</depend>
+  <depend>rclcpp</depend>
+  <depend>rviz2</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
-  <depend>tf2_ros</depend>
   <depend>std_srvs</depend>
-  <depend>launch_ros</depend>
-  <depend>rviz2</depend>
-  <depend>python3-yaml</depend>
-  <exec_depend>go2_sim</exec_depend>
+  <depend>tf2_ros</depend>
+  <depend>visualization_msgs</depend>
+
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>default_world</exec_depend>
+  <exec_depend>fixed_route_planner</exec_depend>
+  <exec_depend>go2_sim</exec_depend>
+  <exec_depend>launch</exec_depend>
   <exec_depend>obstacles_world</exec_depend>
   <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>rviz_plugins</exec_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>
-  <exec_depend>ament_index_python</exec_depend>
-  <exec_depend>launch</exec_depend>
-<depend>nav_interfaces</depend>
-  <exec_depend>rviz_plugins</exec_depend>
-  <exec_depend>fixed_route_planner</exec_depend>
-  <depend>eigen</depend>
-  <depend>rclcpp</depend>
 </package>

@@ -23,10 +23,12 @@ public:
     return current_ <= id;
   }
 
-  std::uint64_t id() const { return current_; }
+  std::uint64_t id() const {
+    return current_;
+  }
 
 private:
   std::uint64_t current_{0};
   std::uint64_t cancelled_through_{0};
 };
-}  // namespace nav_interfaces
+} // namespace nav_interfaces

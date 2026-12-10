@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Yiliang Zhou. Apache-2.0.
-#include "config_overlay.hpp"
+#include "rviz_plugins/config_overlay.hpp"
 
 #include <QFont>
 #include <QFontMetrics>

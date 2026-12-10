@@ -21,6 +21,7 @@
 #include <ignition/transport/Node.hh>
 #include <mutex>
 #include <sstream>
+
 namespace go2_sim {
 class LocomotionSystem : public ignition::gazebo::System,
                          public ignition::gazebo::ISystemConfigure,
@@ -87,12 +88,14 @@ public:
     odom_pub = transport.Advertise<ignition::msgs::Odometry>("/go2/ground_truth");
     joint_pub = transport.Advertise<ignition::msgs::Model>("/go2/joint_states");
   }
+
   void OnMode(const ignition::msgs::StringMsg &msg) {
     if (msg.data() != "standing" && msg.data() != "walking")
       return;
     std::lock_guard<std::mutex> lock(mutex);
     walking = msg.data() == "walking";
   }
+
   void OnTarget(const ignition::msgs::Model &msg) {
     std::array<double, 12> next;
     std::array<bool, 12> seen{};
@@ -110,6 +113,7 @@ public:
     target = next;
     last_command = time;
   }
+
   void PreUpdate(const ignition::gazebo::UpdateInfo &info,
                  ignition::gazebo::EntityComponentManager &ecm) override {
     if (info.paused)
@@ -135,6 +139,7 @@ public:
       ecm.SetComponentData<ignition::gazebo::components::JointForceCmd>(joints[i], {tau});
     }
   }
+
   void PostUpdate(const ignition::gazebo::UpdateInfo &info,
                   const ignition::gazebo::EntityComponentManager &ecm) override {
     if (info.paused)

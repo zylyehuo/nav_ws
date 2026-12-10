@@ -1,48 +1,33 @@
 # Copyright (c) 2026 Yiliang Zhou. Apache-2.0.
 """Start Gazebo and Go2 with the shared nav pipeline or mapping keyboard."""
 import os
-import shlex
 import runpy
+import shlex
 from pathlib import Path
+
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
+    GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
     SetEnvironmentVariable,
-    GroupAction,
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch.conditions import IfCondition
 from launch_ros.actions import Node
 
+# Use the same interface defaults and YAML overrides as the standalone navigation launch.
+_navigation = runpy.run_path(
+    str(Path(get_package_share_directory('nav_core')) / 'launch/nav_core.launch.py')
+)
+INTERFACE_DEFAULTS = _navigation['INTERFACE_DEFAULTS']
+interface_values = _navigation['interface_values']
 
-def interface_defaults():
-    defaults = runpy.run_path(
-        str(Path(get_package_share_directory('nav_core')) / 'launch/nav_core.launch.py')
-    )['INTERFACE_DEFAULTS']
-    return defaults
 
-
-def setup(context):
-    interface_module = runpy.run_path(
-        str(Path(get_package_share_directory('nav_core')) / 'launch/nav_core.launch.py')
-    )
-    interfaces = interface_module['interface_values'](context)
-    value = (
-        lambda key: interfaces[key]
-        if key in interfaces
-        else LaunchConfiguration(key).perform(context)
-    )
-    mode = value("mode")
-    if mode not in ("mapping", "nav"):
-        raise ValueError("mode must be mapping or nav")
-    rviz_frame = value('rviz_frame')  # Empty: respect Fixed Frame in nav_core.rviz.
-    actions = []
-    if value('software_rendering').lower() == 'true':
-        actions.append(SetEnvironmentVariable('LIBGL_ALWAYS_SOFTWARE', '1'))
+def gazebo_action(value):
     world = value('world')
     if not Path(world).is_file():
         raise FileNotFoundError(world)
@@ -75,36 +60,56 @@ def setup(context):
             launch_arguments={'gz_args': args, 'on_exit_shutdown': 'true'}.items(),
         )
     )
-    actions.append(GroupAction(actions=gazebo_actions, scoped=True))
+    return GroupAction(actions=gazebo_actions, scoped=True)
+
+
+def spawn_go2(value):
+    return IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            str(Path(get_package_share_directory('go2_sim')) / 'launch/spawn.launch.py')
+        ),
+        launch_arguments={
+            key: value(key)
+            for key in [
+                'locomotion',
+                'world_name',
+                'x',
+                'y',
+                'z',
+                'yaw',
+                'cmd_vel_topic',
+                'robot_description_topic',
+                'raw_cloud_topic',
+                'imu_topic',
+                'imu_frame',
+                'tf_topic',
+                'tf_static_topic',
+                'lidar_rate',
+                'imu_rate',
+            ]
+        }.items(),
+    )
+
+
+def setup(context):
+    interfaces = interface_values(context)
+
+    def value(key):
+        if key in interfaces:
+            return interfaces[key]
+        return LaunchConfiguration(key).perform(context)
+
+    mode = value("mode")
+    if mode not in ("mapping", "nav"):
+        raise ValueError("mode must be mapping or nav")
+    rviz_frame = value('rviz_frame')  # Empty: respect Fixed Frame in nav_core.rviz.
+    actions = []
+    if value('software_rendering').lower() == 'true':
+        actions.append(SetEnvironmentVariable('LIBGL_ALWAYS_SOFTWARE', '1'))
+    actions.append(gazebo_action(value))
     robot = value('robot')
     if robot == 'go2':
-        actions.append(
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    str(Path(get_package_share_directory('go2_sim')) / 'launch/spawn.launch.py')
-                ),
-                launch_arguments={
-                    key: value(key)
-                    for key in [
-                        'locomotion',
-                        'world_name',
-                        'x',
-                        'y',
-                        'z',
-                        'yaw',
-                        'cmd_vel_topic',
-                        'robot_description_topic',
-                        'raw_cloud_topic',
-                        'imu_topic',
-                        'imu_frame',
-                        'tf_topic',
-                        'tf_static_topic',
-                        'lidar_rate',
-                        'imu_rate',
-                    ]
-                }.items(),
-            )
-        )
+        actions.append(spawn_go2(value))
     elif robot != 'none':
         raise ValueError('robot must be go2 or none')
     if mode == 'mapping':
@@ -164,7 +169,7 @@ def setup(context):
                     'config': LaunchConfiguration('config'),
                     'planner_config': LaunchConfiguration('planner_config'),
                     'global_planner_config': LaunchConfiguration('global_planner_config'),
-                    **{k: value(k) for k in interface_defaults()},
+                    **{k: value(k) for k in INTERFACE_DEFAULTS},
                 }.items(),
             )
         )
@@ -191,31 +196,8 @@ def generate_launch_description():
             DeclareLaunchArgument('config', default_value=str(share / 'config/nav_core.yaml')),
             DeclareLaunchArgument('planner_config', default_value=''),
             DeclareLaunchArgument('global_planner_config', default_value=''),
-            # default 仿真
-            # DeclareLaunchArgument(
-            #     'world',
-            #     default_value=str(
-            #         Path(get_package_share_directory('default_world')) / 'worlds/default.world'
-            #     ),
-            # ),
-            # DeclareLaunchArgument('world_name', default_value='default'),
-            # DeclareLaunchArgument('x', default_value='-21.0'),
-            # DeclareLaunchArgument('y', default_value='0.0'),
-            # DeclareLaunchArgument('z', default_value='0.34'),
-            # DeclareLaunchArgument('yaw', default_value='0.0'),
-            # floor 跨楼层仿真
-            # DeclareLaunchArgument(
-            #     'world',
-            #     default_value=str(
-            #         Path(get_package_share_directory('floor_world')) / 'worlds/floor.world'
-            #     ),
-            # ),
-            # DeclareLaunchArgument('world_name', default_value='default'),
-            # DeclareLaunchArgument('x', default_value='-5.3'),
-            # DeclareLaunchArgument('y', default_value='6.5'),
-            # DeclareLaunchArgument('z', default_value='0.40'),
-            # DeclareLaunchArgument('yaw', default_value='-1.57079632679'),
-            # 障碍物仿真
+            # Default world: default_world/worlds/default.world, spawn (-21, 0, 0.34), yaw 0.
+            # Floor world: floor_world/worlds/floor.world, spawn (-5.3, 6.5, 0.40), yaw -1.57079632679.
             DeclareLaunchArgument(
                 'world',
                 default_value=str(
@@ -230,7 +212,7 @@ def generate_launch_description():
             DeclareLaunchArgument('robot', default_value='go2'),
             DeclareLaunchArgument('gui', default_value='true'),
             DeclareLaunchArgument('software_rendering', default_value='false'),
-            *[DeclareLaunchArgument(k, default_value='') for k in interface_defaults()],
+            *[DeclareLaunchArgument(k, default_value='') for k in INTERFACE_DEFAULTS],
             OpaqueFunction(function=setup),
         ]
     )

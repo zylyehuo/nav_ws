@@ -21,9 +21,11 @@ class Sensors final : public rclcpp::Node {
   rclcpp::Publisher<Imu>::SharedPtr native_imu_, imu_, mapping_imu_;
   rclcpp::Subscription<Cloud>::SharedPtr cloud_sub_;
   rclcpp::Subscription<Imu>::SharedPtr imu_sub_;
+
   template <class T> static void put(std::vector<uint8_t> &data, size_t offset, T value) {
     std::memcpy(data.data() + offset, &value, sizeof(T));
   }
+
   static float read(const uint8_t *data, bool big_endian) {
     uint8_t bytes[4];
     if (big_endian)
@@ -34,6 +36,7 @@ class Sensors final : public rclcpp::Node {
     std::memcpy(&value, bytes, 4);
     return value;
   }
+
   static Field field(const std::string &name, uint32_t offset, uint8_t datatype) {
     Field f;
     f.name = name;
@@ -42,6 +45,7 @@ class Sensors final : public rclcpp::Node {
     f.count = 1;
     return f;
   }
+
   void cloudCallback(const Cloud::ConstSharedPtr &m) {
     if (!m->width || !m->height)
       return;
@@ -103,6 +107,7 @@ class Sensors final : public rclcpp::Node {
     if (native_cloud_->get_subscription_count())
       native_cloud_->publish(out);
   }
+
   void imuCallback(const Imu::ConstSharedPtr &input) {
     Imu m = *input;
     m.header.frame_id = "imu";
@@ -159,6 +164,7 @@ public:
     }
   }
 };
+
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<Sensors>());

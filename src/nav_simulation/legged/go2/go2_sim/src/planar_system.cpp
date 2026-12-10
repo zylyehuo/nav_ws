@@ -18,6 +18,7 @@
 #include "go2_sim/gait.hpp"
 #include <algorithm>
 #include <cmath>
+
 namespace go2_sim {
 class PlanarSystem : public ignition::gazebo::System,
                      public ignition::gazebo::ISystemConfigure,
@@ -60,11 +61,13 @@ public:
     odom_pub = transport.Advertise<ignition::msgs::Odometry>("/go2/ground_truth");
     joint_pub = transport.Advertise<ignition::msgs::Model>("/go2/joint_states");
   }
+
   void OnCommand(const ignition::msgs::Twist &msg) {
     std::lock_guard<std::mutex> lock(mutex);
     command = msg;
     last_command = sim_time;
   }
+
   void PreUpdate(const ignition::gazebo::UpdateInfo &info,
                  ignition::gazebo::EntityComponentManager &ecm) override {
     if (info.paused)
@@ -174,7 +177,7 @@ public:
     }
   }
 };
-}
+} // namespace go2_sim
 IGNITION_ADD_PLUGIN(go2_sim::PlanarSystem, ignition::gazebo::System,
                     go2_sim::PlanarSystem::ISystemConfigure,
                     go2_sim::PlanarSystem::ISystemPreUpdate)

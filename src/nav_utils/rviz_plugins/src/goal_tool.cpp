@@ -55,6 +55,7 @@ public:
     height_ = new rviz_common::properties::FloatProperty(
         "Height", 0.0, "Absolute goal Z in the RViz Fixed Frame (metres)", getPropertyContainer());
   }
+
   void onInitialize() override {
     setName("3D Nav Goal");
     node_ = context_->getRosNodeAbstraction().lock()->get_raw_node();
@@ -64,20 +65,23 @@ public:
     updatePublisher();
     deactivate();
   }
+
   void activate() override {
     dragging_ = false;
     adjusting_ = false;
     yaw_ = 0;
     updatePublisher();
-    setStatus(
-        "Left drag: XY/yaw. Hold right while dragging: height. Release left: publish. Esc: cancel. Height is absolute Fixed Frame Z.");
+    setStatus("Left drag: XY/yaw. Hold right while dragging: height. Release left: publish. Esc: "
+              "cancel. Height is absolute Fixed Frame Z.");
   }
+
   void deactivate() override {
     dragging_ = false;
     adjusting_ = false;
     if (arrow_)
       arrow_->getSceneNode()->setVisible(false);
   }
+
   int processKeyEvent(QKeyEvent *event, rviz_common::RenderPanel *) override {
     if (event->key() == Qt::Key_Escape) {
       deactivate();
@@ -85,6 +89,7 @@ public:
     }
     return 0;
   }
+
   int processMouseEvent(rviz_common::ViewportMouseEvent &event) override {
     if (event.leftDown()) {
       auto point = projection_.getViewportPointProjectionOnXYPlane(event.panel->getRenderWindow(),
@@ -145,6 +150,7 @@ private:
       published_topic_ = topic;
     }
   }
+
   void preview() {
     arrow_->setPosition(position_);
     arrow_->setOrientation(Ogre::Quaternion(Ogre::Radian(yaw_), Ogre::Vector3::UNIT_Z) *
@@ -155,6 +161,7 @@ private:
                   .arg(position_.y, 0, 'f', 2)
                   .arg(position_.z, 0, 'f', 2));
   }
+
   rviz_common::properties::StringProperty *topic_;
   rviz_common::properties::FloatProperty *height_;
   rclcpp::Node::SharedPtr node_;
@@ -167,5 +174,5 @@ private:
   int previous_y_ = 0;
   double yaw_ = 0;
 };
-}
+} // namespace rviz
 PLUGINLIB_EXPORT_CLASS(rviz::Goal3DTool, rviz_common::Tool)
