@@ -2,22 +2,17 @@
 
 nav_ws 将全局规划、局部规划、轨迹优化和跟踪控制组织在同一条导航链路中。可以在同一场景切换规划器，沿用相同的定位输入和控制器，比较机器人如何到达目标。仓库提供 Unitree Go2 的 Gazebo 示例，机器人坐标系、传感器话题和底盘速度接口可在配置中设置。
 
-## 导航流程
+## 导航框架
 
 ```mermaid
-flowchart TD
-    goal["导航目标 · /goal_pose"] --> task["任务管理"]
-    task -->|/nav/global_goal| globalStage["全局规划"]
-    globalStage -->|/global_plan| localStage["局部规划"]
-    localStage -->|/local_plan| opt["轨迹优化"]
-    opt -->|/opt_plan| ctrl["跟踪控制"]
-    ctrl -->|/controller/cmd_vel| output["导航状态机"]
-    output -->|/cmd_vel| robot["机器人"]
+flowchart LR
+    goal([导航目标]) --> globalPlan[全局规划] --> localPlan[局部规划] --> opt[轨迹优化]
+    opt --> ctrl[跟踪控制] --> state[导航状态机] --> robot([机器人])
 ```
 
-RViz 下发的目标先进入全局规划阶段。启用固定路线规划器时，局部规划接收全局路线。设置 `global_planner: false` 时，全局阶段仍发布 `/global_plan`，其中只包含请求的目标位姿。
+任务管理器接收 RViz 在 `/goal_pose` 下发的目标，通过 `/nav/global_goal` 交给全局规划阶段。跟踪控制器输出 `/controller/cmd_vel`，由导航状态机根据任务、暂停和急停状态发布最终速度 `/cmd_vel`。
 
-设置 `local_planner: false` 时，局部阶段将 `/global_plan` 原样发布到 `/local_plan`。全局和局部规划均关闭时，这两个话题都只含请求的目标位姿。设置 `plan_optimizer: false` 时，优化阶段将 `/local_plan` 原样发布到 `/opt_plan`，供控制器跟踪。
+模块设为 `false` 时仍经过对应阶段。全局规划关闭时，`/global_plan` 只含请求的目标位姿。局部规划关闭时，将 `/global_plan` 原样转发到 `/local_plan`。优化关闭时，将 `/local_plan` 原样转发到 `/opt_plan`。
 
 ## 已接入模块
 
