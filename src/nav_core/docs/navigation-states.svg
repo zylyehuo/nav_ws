@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="761" viewBox="0 0 920 761"
+<svg xmlns="http://www.w3.org/2000/svg" width="964" height="818" viewBox="-22 -49 964 818"
      role="img" aria-labelledby="title desc" lang="zh-CN">
   <title id="title">导航任务状态与转换</title>
   <desc id="desc">从启动开始沿箭头阅读。任务运行时可规划、执行、重规划或受阻。到达检查决定成功、重试或失败。
-    外部暂停覆盖当前任务状态，外部急停优先并清除任务。解除急停后根据定位状态等待新目标或定位。</desc>
+    最外层虚线框表示完整状态机，包含任务生命周期以及外部暂停和急停的转换。外部暂停覆盖当前任务状态，外部急停优先并清除任务。解除急停后根据定位状态等待新目标或定位。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 0 8 4 0 8Z" fill="#415b69"/>
@@ -20,10 +20,13 @@
       .action { fill: white; stroke: #8698a1; }
     </style>
   </defs>
-  <rect width="920" height="761" fill="white"/>
+  <rect x="-22" y="-49" width="964" height="818" fill="white"/>
+  <rect x="-12" y="-38" width="944" height="795" rx="14" fill="none"
+        stroke="#526e7d" stroke-width="1.7" stroke-dasharray="8 5"/>
+  <text class="section" x="10" y="-8">导航任务状态机</text>
   <rect x="10" y="12" width="900" height="481" rx="12" fill="#fbfcfd" stroke="#a8b8c1"/>
   <text class="section" x="27" y="39" style="text-anchor:start">任务生命周期</text>
-  <rect x="280" y="47" width="615" height="229" rx="10" fill="white" stroke="#779a90" stroke-dasharray="5 3"/>
+  <rect x="280" y="47" width="615" height="229" rx="10" fill="white" stroke="#a3b9b0"/>
   <text class="section" x="294" y="71" style="text-anchor:start">任务运行中</text>
   <g>
     <rect class="state" x="33" y="88" width="168" height="54" rx="6"/>
