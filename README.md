@@ -14,9 +14,11 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 
 ### 任务状态机
 
-![任务状态机：定位就绪后接受目标并进入规划、执行和到达判定；另列重规划、受阻、失败、暂停和外部急停的触发条件与去向](src/nav_core/docs/navigation-states.svg)
+![任务状态转换图。箭头表示触发条件和下一状态，包括定位就绪、接收目标、重规划、受阻、重试、完成、取消、暂停和急停](src/nav_core/docs/navigation-states.svg)
 
-可通过 `ros2 topic echo /nav/state` 查看当前状态。到达判定使用定位位姿和 `goal_tolerance`。机器人在容差内停稳 0.5 秒后报告成功。等待目标或执行任务时，若定位超时，框架会停车、清除任务并回到 `WAITING_LOCALIZATION`。
+沿箭头可查看每个事件的去向。暂停时保留任务，解除后显示任务当时的状态。规划器报告紧急停车时也保留任务，外部 `/emergency_stop` 则清除任务。可用 `ros2 topic echo /nav/state` 查看对外状态。
+
+到达判定要求机器人在 `goal_tolerance` 内停稳 0.5 秒。若轨迹已结束且机器人停在容差外，只有全局计划末点在目标容差内且本任务尚未重试时，才会重发原目标一次。
 
 ## 工作空间模块
 
@@ -99,12 +101,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 默认示例使用单点全局计划、SCAN-Planner 和 `pid_go2_controller`。切换算法时修改 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller`。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
 
-| 操作 | 置为 `true` | 恢复 `false` |
-| --- | --- | --- |
-| 暂停 `/pause` | 输出零速度，保留任务、目标和最近的有效路径 | 继续当前任务 |
-| 急停 `/emergency_stop` | 输出零速度并取消任务 | 等待新目标 |
-
-两个话题均为 `std_msgs/msg/Bool`，初始值均为 `false`。
+`/pause` 和 `/emergency_stop` 均为 `std_msgs/msg/Bool`，默认值为 `false`。两者的触发与恢复过程见[任务状态机](#任务状态机)。
 
 ## 致谢与许可
 
