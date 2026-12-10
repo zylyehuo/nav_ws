@@ -25,7 +25,7 @@ RViz 下发的目标先进入全局规划阶段。启用固定路线规划器时
 | --- | --- |
 | 全局规划 | 固定路线规划器 |
 | 局部规划 | SCAN-Planner、EGO-Planner-2D、EGO-Planner-3D、ArtPlanner、CMU 局部规划器 |
-| 跟踪控制 | Go2 示例中的五种局部规划器共用 PID 控制器 |
+| 跟踪控制 | `pid_go2_controller` |
 | 定位 | Super-LIO、FAST-LIO2、Elevator-LIO、SuperOdom |
 | 独立建图 | CT-LIO、LIGO、FAST-LIO2 |
 
@@ -82,7 +82,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 ## 配置与运行控制
 
-默认示例使用单点全局计划、SCAN 局部规划和公共 PID 控制器。切换算法时修改 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller`。五种局部规划器共用同一个 PID 控制器及其包内参数。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
+默认示例使用单点全局计划、SCAN 局部规划和 `pid_go2_controller`。切换算法时修改 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller`。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
 
 | 操作 | 置为 `true` | 恢复 `false` |
 | --- | --- | --- |
