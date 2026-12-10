@@ -16,7 +16,7 @@ downsample:
   filter_size: 0.1
   adaptive:
     enable: true
-    target_points: 20000
+    target_points: 80000  # 每秒目标点数，10 Hz 时约 8000 点/帧
     alpha: 1.2
     min_voxel: 0.05
     max_voxel: 0.8
@@ -86,6 +86,9 @@ wheel:
 estimator:
   lidar_update_mode: pose6  # pose6=仅位姿6维更新；full21=完整21维更新
   online_gravity_estimation_enable: false
+  imu_init:
+    accel_rms_limit: 0.04  # 静止窗口内去均值加速度的三轴 RMS，m/s²
+    gyro_rms_limit: 0.0045  # 静止窗口内角速度的三轴 RMS，rad/s
   imu_input_noise:
     acc_variance: 0.0001
     gyro_variance: 1.0e-05
@@ -98,9 +101,9 @@ estimator:
     rematch_pos_m: 0.002
   ikdtree_match:
     knn: 5
-    plane_fit_rmse_threshold: 0.05
-    neighbor_max_dist2: 5.0
+    plane_fit_rmse_threshold: 0.015
+    neighbor_max_dist2: 1.0
     gate_mode: linear_range  # linear_range=随距离线性残差门限；fastlio_score=FAST-LIO 评分门限
     score_min: 0.95
-    match_thresh_base: 0.03
-    match_thresh_scale: 0.01
+    match_thresh_base: 0.015
+    match_thresh_scale: 0.001

@@ -752,6 +752,23 @@ bool IMUProcess::init(ImuMsgConst &msg, int init_imu_num,
     mean_acc /= init_acc_buf_.size();
     mean_gyr /= init_gyr_buf_.size();
 
+    // The gravity and gyro-bias estimates require a stationary window.
+    // Slide the window on motion so startup impacts cannot tilt the initial map.
+    if (imu_init_accel_rms_limit > 0.0 || imu_init_gyro_rms_limit > 0.0) {
+        const double accel_scale = mean_acc.norm() < 1.2 ? G_m_s2 : 1.0;
+        double accel_variance = 0.0, gyro_power = 0.0;
+        for (const auto &acc : init_acc_buf_) accel_variance += (acc - mean_acc).squaredNorm();
+        for (const auto &gyr : init_gyr_buf_) gyro_power += gyr.squaredNorm();
+        const double accel_rms = accel_scale * std::sqrt(accel_variance / init_acc_buf_.size());
+        const double gyro_rms = std::sqrt(gyro_power / init_gyr_buf_.size());
+        if ((imu_init_accel_rms_limit > 0.0 && accel_rms > imu_init_accel_rms_limit) ||
+            (imu_init_gyro_rms_limit > 0.0 && gyro_rms > imu_init_gyro_rms_limit)) {
+            init_acc_buf_.pop_front();
+            init_gyr_buf_.pop_front();
+            return false;
+        }
+    }
+
     G_SCALE_UP = false;
     if (mean_acc.norm() < 1.2) {
         G_SCALE_UP = true;

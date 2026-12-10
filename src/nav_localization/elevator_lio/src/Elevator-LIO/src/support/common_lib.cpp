@@ -237,6 +237,8 @@ string odom_imu_topic_name; // imu位姿的话题名
 string odom_vehicle_topic_name; // body位姿的话题名
 string lidar_update_mode = "pose6";
 bool online_gravity_estimation_enable = false;
+double imu_init_accel_rms_limit = 0.0;
+double imu_init_gyro_rms_limit = 0.0;
 double imu_input_acc_noise_variance = 1e-4;
 double imu_input_gyro_noise_variance = 1e-5;
 bool lidar_ieskf_refresh_residual = true;
@@ -549,6 +551,12 @@ void load_lio_yaml(const std::vector<string>& file_names) {
         ConfigPrinter::printItem("lidar_update_mode", lidar_update_mode,
                                  !lidar_update_mode_configured);
         readYamlOrDefault(reader, "estimator.online_gravity_estimation_enable", online_gravity_estimation_enable);
+        readYamlOrDefault(reader, "estimator.imu_init.accel_rms_limit", imu_init_accel_rms_limit);
+        readYamlOrDefault(reader, "estimator.imu_init.gyro_rms_limit", imu_init_gyro_rms_limit);
+        if (!std::isfinite(imu_init_accel_rms_limit) || imu_init_accel_rms_limit < 0.0 ||
+            !std::isfinite(imu_init_gyro_rms_limit) || imu_init_gyro_rms_limit < 0.0) {
+            throw std::runtime_error("IMU initialization thresholds must be finite and nonnegative");
+        }
         readYamlOrDefault(reader, "estimator.imu_input_noise.acc_variance", imu_input_acc_noise_variance);
         readYamlOrDefault(reader, "estimator.imu_input_noise.gyro_variance", imu_input_gyro_noise_variance);
         readYamlOrDefault(reader, "estimator.lidar_ieskf.refresh_residual", lidar_ieskf_refresh_residual);

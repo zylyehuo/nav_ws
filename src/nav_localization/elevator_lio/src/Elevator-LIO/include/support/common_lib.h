@@ -448,6 +448,8 @@ extern string odom_imu_topic_name; // imu位姿的话题名
 extern string odom_vehicle_topic_name; // body位姿的话题名
 extern string lidar_update_mode; // lidar更新模式: pose6 / full21
 extern bool online_gravity_estimation_enable; // 是否在线估计重力加速度状态
+extern double imu_init_accel_rms_limit;
+extern double imu_init_gyro_rms_limit;
 extern double imu_input_acc_noise_variance;
 extern double imu_input_gyro_noise_variance;
 extern bool lidar_ieskf_refresh_residual;
