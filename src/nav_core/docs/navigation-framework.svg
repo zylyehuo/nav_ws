@@ -3,7 +3,7 @@
   <title id="title">导航框架的节点与默认 ROS 2 话题</title>
   <desc id="desc">上排从左向右，RViz 的目标经任务管理器进入全局规划、局部规划。
     从局部规划向下进入路径或轨迹优化，下排从右向左，经跟踪控制、任务管理器的底盘速度输出到机器人底盘。
-    虚线分别标出默认里程计、SCAN-Planner 的点云与传感器位姿，以及任务管理器的暂停和急停输入。</desc>
+    规划与优化阶段传递路径或轨迹。虚线标出里程计、局部规划器按需使用的点云与传感器位姿，以及任务管理器的暂停和急停输入。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
             orient="auto"><path d="M0 0 8 4 0 8Z" fill="#253c50"/></marker>
@@ -25,7 +25,6 @@
 
   <rect width="900" height="319" rx="5" fill="#fff"/>
 
-  <!-- The two observations share the SCAN-Planner input port. -->
   <g fill="#f5f8fa" stroke="#a3b1ba">
     <rect x="727" y="6" width="168" height="54" rx="4"/>
   </g>

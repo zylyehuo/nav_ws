@@ -8,7 +8,9 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 
 实线表示目标、计划和速度指令的传递方向。绿色框对应可配置的算法阶段，两个蓝色框属于同一个 `task_manager` 节点。它接收目标，也决定何时向底盘发送控制器指令。任务允许运动、定位有效且控制指令新鲜时，它将指令发到 `/cmd_vel`，其余时间发送零速度。
 
-虚线标出默认配置中的观测和开关输入。机身里程计 `/nav/odom` 供任务管理器、SCAN-Planner 和跟踪控制器使用。SCAN-Planner 还订阅配准点云 `/lio/cloud_world` 和传感器位姿 `/lio/cloud_odom`。切换局部规划器后，观测输入由所选实现决定。
+虚线表示观测和开关输入，图中标注的是默认话题名。任务管理器可通过 `/nav/odom` 获取机身位姿。局部规划器和跟踪控制器按需使用机身里程计。局部规划器也可订阅配准点云 `/lio/cloud_world` 和对应的传感器位姿 `/lio/cloud_odom`。
+
+全局规划、局部规划和优化阶段通过 `NavPlan` 传递计划。计划可以是路径，也可以是轨迹，跟踪控制器接收最终可执行的 `/opt_plan`。[计划消息定义](src/nav_msg/nav_interfaces/msg/NavPlan.msg)
 
 模块设为 `false` 时仍经过对应阶段。全局规划关闭时，`/global_plan` 只含请求的目标位姿。局部规划关闭时，将 `/global_plan` 原样转发到 `/local_plan`。优化关闭时，将 `/local_plan` 原样转发到 `/opt_plan`。
 
@@ -20,7 +22,7 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 
 暂停时保留任务，解除后显示任务当时的状态。规划器报告紧急停车时也保留任务，外部 `/emergency_stop` 则清除任务。可用 `ros2 topic echo /nav/state` 查看对外状态。
 
-机器人停稳 0.5 秒且机身位置与目标的距离小于 `goal_tolerance` 时，任务成功。若轨迹已结束，停稳后的机身位置与目标的距离仍大于或等于该容差，任务管理器输出零速度，并将当前任务记为 `FAILED`。
+机器人停稳 0.5 秒且机身位置与目标的距离小于 `goal_tolerance` 时，任务成功。路径或轨迹执行结束后，若机器人停稳时与目标的距离仍大于或等于该容差，任务管理器输出零速度，并将当前任务记为 `FAILED`。
 
 ## 工作空间模块
 
@@ -101,7 +103,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 ## 配置与运行控制
 
-默认示例使用单点全局计划、SCAN-Planner 和 `pid_go2_controller`。切换算法时修改 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller`。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
+通过 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller` 分别选择全局规划器、局部规划器、优化器和跟踪控制器。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
 
 `/pause` 和 `/emergency_stop` 均为 `std_msgs/msg/Bool`，默认值为 `false`。两者的触发与恢复过程见[任务状态机](#任务状态机)。
 

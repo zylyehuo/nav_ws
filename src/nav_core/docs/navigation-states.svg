@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1014" height="750" viewBox="-72 -49 1014 750"
      role="img" aria-labelledby="title desc" lang="zh-CN">
   <title id="title">导航任务状态与转换</title>
-  <desc id="desc">从启动开始沿箭头阅读。成功、失败后接收新目标的回线直接通向规划中；外部急停解除后按定位有效性回到等待目标或等待定位。任务运行时可规划、执行、重规划或受阻。机器人在目标容差内停稳即到达；轨迹结束且停稳后仍超差则停车并报告任务失败。
+  <desc id="desc">从启动开始沿箭头阅读。成功、失败后接收新目标的回线直接通向规划中；外部急停解除后按定位有效性回到等待目标或等待定位。任务运行时可规划、执行、重规划或受阻。机器人在目标容差内停稳即到达；路径或轨迹执行结束且停稳后仍超差则停车并报告任务失败。
     最外层虚线框表示完整状态机，包含任务生命周期以及外部暂停和急停的转换。外部暂停覆盖当前任务状态，外部急停优先并清除任务。解除急停后根据定位状态等待新目标或定位。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
@@ -85,7 +85,7 @@
   <path class="line" d="M449 276V330"/>
   <text class="label" x="461" y="307" style="text-anchor:start">容差内停稳</text>
   <path class="line" d="M665 276V330"/>
-  <text class="label" x="677" y="298" style="text-anchor:start">轨迹结束且停稳后超差</text>
+  <text class="label" x="677" y="298" style="text-anchor:start">执行结束且停稳后超差</text>
   <text class="label" x="677" y="317" style="text-anchor:start">或计划无效、规划失败</text>
   <g>
     <rect class="ok" x="386" y="332" width="126" height="54" rx="6"/>
