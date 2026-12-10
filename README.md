@@ -108,6 +108,27 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 ## 致谢与许可
 
-感谢各定位、建图和规划项目的开源贡献。Go2 仿真使用了 rl_sar 的步态策略。各算法、模型及第三方依赖的许可见对应软件包。[rl_sar](https://github.com/fan-ziqi/rl_sar)
+感谢以下项目的作者和贡献者。
+
+**定位与建图**
+
+- [Super-LIO](https://github.com/Liansheng-Wang/Super-LIO)、[Elevator-LIO](https://github.com/xiaofan4122/Elevator-LIO)、[SuperOdom](https://github.com/superxslam/SuperOdom) 提供激光雷达与 IMU 定位算法。
+- [FAST-LIO](https://github.com/hku-mars/FAST_LIO) 提供 FAST-LIO2 原始实现，[FAST_LIO_ROS2](https://github.com/Ericsii/FAST_LIO_ROS2) 提供 ROS 2 移植。
+- [CT-LIO](https://github.com/chengwei0427/ct-lio) 和 [LIGO](https://github.com/Joanna-HE/LIGO.) 提供独立建图算法。
+
+**局部规划**
+
+- [SCAN-Planner](https://github.com/wuyi2121/SCAN-Planner)
+- [EGO-Planner-2D](https://github.com/JackJu-HIT/Ego-Planner-2D-ROS2/tree/develop)（二维实现）
+- [EGO-Planner-Swarm](https://github.com/ZJU-FAST-Lab/ego-planner-swarm/tree/ros2_version)（EGO-Planner-3D 使用的 ROS 2 分支）
+- [ART-Planner](https://github.com/leggedrobotics/art_planner)
+- [CMU-Planner](https://github.com/SJTU-MKH/cmu_planner)，源自 [Autonomous Exploration Development Environment](https://github.com/HongbiaoZ/autonomous_exploration_development_environment)
+
+**仿真**
+
+- [rl_sar](https://github.com/fan-ziqi/rl_sar) 提供 Go2 仿真使用的预训练步态策略，对应的训练项目为 [robot_lab](https://github.com/fan-ziqi/robot_lab)。
+- [Legbot 3D Navigation](https://github.com/Robot-Nav/legbot_3D_Nav) 提供多楼层仿真场景。
+
+各算法、模型及第三方依赖的许可见对应软件包。
 
 框架新增代码 © 2026 Yiliang Zhou。[导航核心许可证](src/nav_core/LICENSE)
