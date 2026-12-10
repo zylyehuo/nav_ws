@@ -1,14 +1,22 @@
-# nav_ws · ROS 2 移动机器人导航框架
+# 导航框架
 
-nav_ws 将全局规划、局部规划、轨迹优化和跟踪控制组织在同一条导航链路中。可以在同一场景切换规划器，沿用相同的定位输入和控制器，比较机器人如何到达目标。仓库提供 Unitree Go2 的 Gazebo 示例，机器人坐标系、传感器话题和底盘速度接口可在配置中设置。
+nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组织在同一条导航链路中。可以在同一场景切换规划器，沿用相同的定位输入和控制器，比较机器人如何到达目标。仓库提供 Unitree Go2 的 Gazebo 示例，机器人坐标系、传感器话题和底盘速度接口可在配置中设置。
 
-## 导航框架
+## 节点与话题
 
-![导航架构图：RViz 目标经任务管理、全局规划、局部规划、轨迹优化、跟踪控制和速度仲裁，最终到达机器人底盘](src/nav_core/docs/navigation-framework.svg)
+![导航架构图：RViz 目标经任务管理、全局规划、局部规划、路径或轨迹优化、跟踪控制和底盘速度输出，最终到达机器人底盘](src/nav_core/docs/navigation-framework.svg)
 
-实线标注主链的默认 ROS 2 话题，虚线标注观测和状态输入。绿色框内的英文名对应配置项，蓝色框表示同一 `task_manager` 节点的目标接收与速度仲裁职责。
+实线表示目标、计划和速度指令的传递方向。绿色框对应可配置的算法阶段，两个蓝色框属于同一个 `task_manager` 节点。它接收目标，也决定何时向底盘发送控制器指令。任务允许运动、定位有效且控制指令新鲜时，它将指令发到 `/cmd_vel`，其余时间发送零速度。
+
+虚线标出默认配置中的观测和开关输入。机身里程计 `/nav/odom` 供任务管理器、SCAN-Planner 和跟踪控制器使用。SCAN-Planner 还订阅配准点云 `/lio/cloud_world` 和传感器位姿 `/lio/cloud_odom`。切换局部规划器后，观测输入由所选实现决定。
 
 模块设为 `false` 时仍经过对应阶段。全局规划关闭时，`/global_plan` 只含请求的目标位姿。局部规划关闭时，将 `/global_plan` 原样转发到 `/local_plan`。优化关闭时，将 `/local_plan` 原样转发到 `/opt_plan`。
+
+### 任务状态机
+
+![任务状态机：定位就绪后接受目标并进入规划、执行和到达判定；另列重规划、受阻、失败、暂停和外部急停的触发条件与去向](src/nav_core/docs/navigation-states.svg)
+
+可通过 `ros2 topic echo /nav/state` 查看当前状态。到达判定使用定位位姿和 `goal_tolerance`。机器人在容差内停稳 0.5 秒后报告成功。等待目标或执行任务时，若定位超时，框架会停车、清除任务并回到 `WAITING_LOCALIZATION`。
 
 ## 工作空间模块
 
@@ -17,9 +25,9 @@ nav_ws 将全局规划、局部规划、轨迹优化和跟踪控制组织在同�
 | [nav_core](src/nav_core) | 读取框架配置并启动所选节点。任务管理器接收目标、转发计划，在暂停或急停时控制最终速度输出。 |
 | [nav_localization](src/nav_localization) | 根据传感器数据估计机器人位姿，为导航提供定位里程计和配准点云。 |
 | [nav_mapping](src/nav_mapping) | 独立运行建图算法，将雷达和 IMU 数据建成点云地图，供后续有图定位使用。 |
-| `nav_perception` | 感知模块预留目录，目前为空。 |
+| [nav_perception](src/nav_perception) | 为独立感知模块预留。 |
 | [nav_planning](src/nav_planning) | 全局规划器根据目标生成 `/global_plan`，局部规划器结合机器人状态与环境观测生成 `/local_plan`。 |
-| `nav_optimizer` | 独立轨迹优化器的预留目录，目前为空。默认由 `nav_core` 将局部计划原样转发到 `/opt_plan`。 |
+| [nav_optimizer](src/nav_optimizer) | 为独立的路径或轨迹优化器预留。默认由 `nav_core` 将局部计划原样转发到 `/opt_plan`。 |
 | [nav_control](src/nav_control) | 跟踪 `/opt_plan`，结合机身里程计计算速度指令，经 `/controller/cmd_vel` 交给任务管理器。 |
 | [nav_msg](src/nav_msg) | 定义导航节点交换的 ROS 2 消息，包括目标、计划、任务状态和停止通知。 |
 | [nav_simulation](src/nav_simulation) | 提供 Go2 仿真模型、步态控制和 Gazebo 测试场景。 |

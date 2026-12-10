@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="297" viewBox="0 0 900 297"
+     role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">任务管理器的状态与转换条件</title>
+  <desc id="desc">上排显示从等待定位到到达目标的常见流程。下方逐行显示重规划、受阻、失败、暂停和外部急停的触发条件、状态和后续行为。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+            orient="auto"><path d="M0 0 8 4 0 8Z" fill="#253c50"/></marker>
+    <style>
+      text { fill: #172c3a; font: 15px "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+      .box { fill: #eef3f8; stroke: #57748c; stroke-width: 1.4; }
+      .name { text-anchor: middle; font-weight: 600; }
+      .id, .state { font: 13px "DejaVu Sans Mono", Consolas, monospace; }
+      .id, .event { text-anchor: middle; }
+      .event { font-size: 13px; }
+      .arrow { stroke: #253c50; stroke-width: 1.6; marker-end: url(#arrow); }
+      .heading { fill: #435963; font-weight: 600; }
+    </style>
+  </defs>
+  <rect width="900" height="297" fill="white"/>
+  <g class="arrow">
+    <path d="M185 55H246"/><path d="M346 55H411"/>
+    <path d="M515 55H608"/><path d="M708 55H788"/>
+  </g>
+  <g class="box">
+    <rect x="10" y="30" width="175" height="50" rx="3"/>
+    <rect x="248" y="30" width="98" height="50" rx="3"/>
+    <rect x="413" y="30" width="102" height="50" rx="3"/>
+    <rect x="610" y="30" width="98" height="50" rx="3"/>
+    <rect x="790" y="30" width="100" height="50" rx="3"/>
+  </g>
+  <text class="event" x="216" y="44">定位就绪</text>
+  <text class="event" x="379" y="44">有效目标</text>
+  <text class="event" x="562" y="44">开始执行</text>
+  <text class="event" x="749" y="44">到达并停稳</text>
+  <g class="name">
+    <text x="98" y="51">等待定位</text><text x="297" y="51">等待目标</text>
+    <text x="464" y="51">规划中</text><text x="659" y="51">执行中</text>
+    <text x="840" y="51">已到达</text>
+  </g>
+  <g class="id">
+    <text class="id" x="98" y="70">WAITING_LOCALIZATION</text><text class="id" x="297" y="70">WAITING</text>
+    <text class="id" x="464" y="70">PLANNING</text><text class="id" x="659" y="70">ACTIVE</text>
+    <text class="id" x="840" y="70">SUCCEEDED</text>
+  </g>
+  <rect x="10" y="96" width="880" height="28" fill="#f0f6f5"/>
+  <text class="heading" x="22" y="116">触发条件</text>
+  <text class="heading" x="315" y="116">对外状态 /nav/state</text>
+  <text class="heading" x="522" y="116">接下来的动作</text>
+  <text x="22" y="146">执行中更换目标或收到重规划状态</text>
+  <text class="state" x="315" y="146">REPLANNING</text>
+  <text x="522" y="146">局部规划器报告可执行后回到 ACTIVE</text>
+  <text x="22" y="174">局部规划器报告受阻或紧急停车</text>
+  <text class="state" x="315" y="174">BLOCKED / EMERGENCY_STOP</text>
+  <text x="522" y="174">保留任务，可由规划器报告 ACTIVE 恢复</text>
+  <text x="22" y="202">规划失败或最终到达检查失败</text>
+  <text class="state" x="315" y="202">FAILED</text>
+  <text x="522" y="202">停止当前任务，等待新目标</text>
+  <text x="22" y="230">外部暂停　/pause = true</text>
+  <text class="state" x="315" y="230">PAUSED</text>
+  <text x="522" y="230">输出零速度并保留任务，解除后按当前任务状态继续</text>
+  <text x="22" y="258">外部急停　/emergency_stop = true</text>
+  <text class="state" x="315" y="258">EMERGENCY_STOP</text>
+  <text x="522" y="258">立即停车并清除任务，解除后等待定位或新目标</text>
+  <text x="22" y="286">取消任务　/nav/cancel</text>
+  <text class="state" x="315" y="286">WAITING</text>
+  <text x="522" y="286">停车并清除任务，外部急停生效时保持急停</text>
+</svg>
