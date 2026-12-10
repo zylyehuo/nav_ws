@@ -3,7 +3,7 @@
 
 #include <nav_interfaces/msg/nav_plan_status.hpp>
 
-void TaskManager::goal(const Pose &msg, bool retry) {
+void TaskManager::goal(const Pose &msg) {
   if (emergency_stop_)
     return;
   if (!msg.header.frame_id.empty() && msg.header.frame_id != global_frame_) {
@@ -23,7 +23,6 @@ void TaskManager::goal(const Pose &msg, bool retry) {
   pending_global_plan_.reset();
   goal_ = msg;
   execution_header_.reset();
-  retried_arrival_ = retry;
   trajectory_finished_ = false;
   settle_position_.reset();
   Goal request;
@@ -31,7 +30,6 @@ void TaskManager::goal(const Pose &msg, bool retry) {
   request.header = msg.header;
   request.header.frame_id = global_frame_;
   request.pose = msg.pose;
-  plan_.reset();
   clearDisplay();
   showGoal();
   state(replacing ? "REPLANNING" : "PLANNING");
@@ -91,7 +89,6 @@ bool TaskManager::acceptPlan(const Plan &msg) {
     state("FAILED");
     return false;
   }
-  plan_ = msg;
   // A planner's endpoint is not authority to change the requested task goal.
   // In particular, executing a partial route must not report task success.
   if (use_local_planner_) {

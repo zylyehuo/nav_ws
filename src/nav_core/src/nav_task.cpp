@@ -50,7 +50,6 @@ void TaskManager::subscribeTaskInputs() {
       halt();
       ++task_id_;
       goal_.reset();
-      plan_.reset();
       state("EMERGENCY_STOP");
       showGoal();
       clearDisplay();
@@ -93,7 +92,6 @@ void TaskManager::createTaskServices() {
                            std_srvs::srv::Trigger::Response::SharedPtr res) {
         halt();
         goal_.reset();
-        plan_.reset();
         if (!emergency_stop_)
           state("WAITING");
         showGoal();

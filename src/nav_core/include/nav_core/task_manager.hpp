@@ -58,7 +58,7 @@ private:
   void checkArrival();
   void tick();
 
-  void goal(const Pose &msg, bool retry = false);
+  void goal(const Pose &msg);
   void createPlanPublishers();
   bool acceptPlan(const Plan &msg);
   void subscribePlanUpdates();
@@ -97,13 +97,11 @@ private:
   int goal_dimensions_;
 
   std::optional<Pose> goal_;
-  std::optional<Plan> plan_;
   std::optional<Plan> pending_global_plan_;
   std::optional<std_msgs::msg::Header> execution_header_;
   std::optional<Odom> odom_;
   bool trajectory_finished_ = false;
   bool settle_inside_ = false;
-  bool retried_arrival_ = false;
   std::optional<geometry_msgs::msg::Point> settle_position_;
   double settle_stamp_ = 0.;
   Twist command_;

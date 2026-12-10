@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1014" height="750" viewBox="-72 -49 1014 750"
      role="img" aria-labelledby="title desc" lang="zh-CN">
   <title id="title">导航任务状态与转换</title>
-  <desc id="desc">从启动开始沿箭头阅读。成功、失败后接收新目标的回线直接通向规划中；外部急停解除后按定位有效性回到等待目标或等待定位。任务运行时可规划、执行、重规划或受阻。到达检查决定成功、重试或失败。
+  <desc id="desc">从启动开始沿箭头阅读。成功、失败后接收新目标的回线直接通向规划中；外部急停解除后按定位有效性回到等待目标或等待定位。任务运行时可规划、执行、重规划或受阻。机器人在目标容差内停稳即到达；轨迹结束且停稳后仍超差则停车并报告任务失败。
     最外层虚线框表示完整状态机，包含任务生命周期以及外部暂停和急停的转换。外部暂停覆盖当前任务状态，外部急停优先并清除任务。解除急停后根据定位状态等待新目标或定位。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
@@ -17,7 +17,6 @@
       .state { fill: #eff4fa; stroke: #688397; }
       .ok { fill: #edf6f1; stroke: #668b78; }
       .stop { fill: #faf0e9; stroke: #af8065; }
-      .action { fill: white; stroke: #8698a1; }
     </style>
   </defs>
   <rect x="-72" y="-49" width="1014" height="750" fill="white"/>
@@ -83,41 +82,26 @@
   <text class="label" x="527" y="178" style="text-anchor:end">换目标或重规划</text>
   <path class="line" d="M610 210V145"/>
   <text class="label" x="620" y="178" style="text-anchor:start">恢复执行</text>
-  <path class="line" d="M414 276V330"/>
-  <text class="label" x="469" y="298" style="text-anchor:middle">轨迹结束、超差</text>
-  <text class="label" x="469" y="318" style="text-anchor:middle">且满足重试条件</text>
-  <path class="line" d="M679 276V330"/>
-  <text class="label" x="633" y="320" style="text-anchor:middle">容差内停稳</text>
-  <path class="line" d="M746 276V330"/>
-  <text class="label" x="819" y="298" style="text-anchor:middle">计划无效或规划失败</text>
-  <text class="label" x="819" y="316" style="text-anchor:middle">或最终到达检查失败</text>
+  <path class="line" d="M449 276V330"/>
+  <text class="label" x="461" y="307" style="text-anchor:start">容差内停稳</text>
+  <path class="line" d="M665 276V330"/>
+  <text class="label" x="677" y="298" style="text-anchor:start">轨迹结束且停稳后超差</text>
+  <text class="label" x="677" y="317" style="text-anchor:start">或计划无效、规划失败</text>
   <g>
-    <rect class="action" x="373" y="332" width="176" height="54" rx="6"/>
-    <text class="name" x="461" y="354">重发原目标一次</text>
-    <text class="label" x="461" y="374">按重试前的状态分支</text>
+    <rect class="ok" x="386" y="332" width="126" height="54" rx="6"/>
+    <text class="name" x="449" y="354">已到达</text>
+    <text class="id" x="449" y="373">SUCCEEDED</text>
   </g>
   <g>
-    <rect class="ok" x="581" y="332" width="126" height="54" rx="6"/>
-    <text class="name" x="644" y="354">已到达</text>
-    <text class="id" x="644" y="373">SUCCEEDED</text>
-  </g>
-  <g>
-    <rect class="stop" x="739" y="332" width="126" height="54" rx="6"/>
-    <text class="name" x="802" y="354">任务失败</text>
-    <text class="id" x="802" y="373">FAILED</text>
-  </g>
-  <!-- goal(retry=true) uses the same replacement test as a new goal. -->
-  <g>
-    <path class="line" d="M389 332V145"/>
-    <text class="label" x="398" y="219" style="text-anchor:start">其他运行状态</text>
-    <path class="line" d="M535 332V265"/>
-    <text class="label" x="546" y="297" style="text-anchor:start">执行中或重规划</text>
+    <rect class="stop" x="602" y="332" width="126" height="54" rx="6"/>
+    <text class="name" x="665" y="354">任务失败</text>
+    <text class="id" x="665" y="373">FAILED</text>
   </g>
   <!-- The terminal states share one transition for a new goal. -->
-  <path d="M644 386V422H802V386" fill="none" stroke="#415b69" stroke-width="1.55"/>
-  <circle cx="644" cy="422" r="2.5" fill="#415b69"/>
-  <path class="line" d="M644 422H328V145"/>
-  <text class="label" x="483" y="412">收到新的有效目标</text>
+  <path d="M449 386V422H665V386" fill="none" stroke="#415b69" stroke-width="1.55"/>
+  <circle cx="449" cy="422" r="2.5" fill="#415b69"/>
+  <path class="line" d="M449 422H328V145"/>
+  <text class="label" x="389" y="412">收到新的有效目标</text>
   <g transform="translate(0 -6)">
     <path class="line" d="M151 452V505"/>
     <text class="label" x="141" y="485" style="text-anchor:end">/pause = true</text>

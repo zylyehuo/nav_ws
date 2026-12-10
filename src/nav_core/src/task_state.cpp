@@ -101,18 +101,6 @@ void TaskManager::checkArrival() {
   if (last_odom_stamp_ - settle_stamp_ < 0.5)
     return;
   halt();
-  // Retry an unfinished approach to the requested goal once. A deliberately
-  // partial global route cannot certify completion of the original task.
-  if (!inside && !retried_arrival_ && plan_ && !plan_->path.poses.empty() &&
-      distance(plan_->path.poses.back().pose.position, goal_->pose.position) < goal_tolerance_) {
-    Pose request = *goal_;
-    request.header.stamp = now();
-    RCLCPP_INFO(get_logger(),
-                "Settled %.3f m from goal after trajectory completion; retrying the original goal",
-                error);
-    goal(request, true);
-    return;
-  }
   state(inside ? "SUCCEEDED" : "FAILED");
   RCLCPP_INFO(get_logger(),
               "Settled goal check: %s, odometry stamp %.9f, position=(%.3f, %.3f, %.3f), "
@@ -156,7 +144,6 @@ void TaskManager::tick() {
                 t - last_odom_stamp_, t, last_odom_stamp_);
     halt();
     goal_.reset();
-    plan_.reset();
     state("WAITING_LOCALIZATION");
     showGoal();
     clearDisplay();
