@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="279" viewBox="0 0 900 279"
+     role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">导航框架的节点与默认 ROS 2 话题</title>
+  <desc id="desc">上排从左向右，RViz 的目标经任务管理器进入全局规划、局部规划。
+    从局部规划向下进入轨迹优化，下排从右向左，经跟踪控制、任务管理器的速度仲裁到机器人底盘。
+    虚线标出部分观测和状态输入。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+            orient="auto"><path d="M0 0 8 4 0 8Z" fill="#253c50"/></marker>
+    <marker id="input" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+            orient="auto"><path d="M0 0 8 4 0 8Z" fill="#526c7d"/></marker>
+    <style>
+      text { text-anchor: middle; fill: #172c3a; font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+      .main { fill: none; stroke: #253c50; stroke-width: 1.8; marker-end: url(#arrow); }
+      .aux { fill: none; stroke: #526c7d; stroke-width: 1.5; stroke-dasharray: 4 3; marker-end: url(#input); }
+      .stage { fill: #f0f6f5; stroke: #527d77; stroke-width: 1.4; }
+      .task { fill: #eef3f8; stroke: #57748c; stroke-width: 1.4; }
+      .external { fill: white; stroke: #687785; stroke-width: 1.4; }
+      .name { font-size: 18px; font-weight: 600; }
+      .id, .topic { font-family: "DejaVu Sans Mono", Consolas, monospace; font-size: 13px; }
+      .id { fill: #435963; }
+      .signal { font-size: 14px; fill: #405968; }
+    </style>
+  </defs>
+
+  <rect width="900" height="279" rx="5" fill="#fff"/>
+
+  <!-- Planning runs left to right, then execution returns from right to left. -->
+  <g class="main">
+    <path d="M95 89H210"/>
+    <path d="M338 89H486"/>
+    <path d="M609 89H744"/>
+    <path d="M811 118V168"/>
+    <path d="M746 199H612"/>
+    <path d="M488 199H341"/>
+    <path d="M212 199H98"/>
+  </g>
+  <g class="topic">
+    <text x="153" y="80">/goal_pose</text>
+    <text x="412" y="80">/nav/global_goal</text>
+    <text x="677" y="80">/global_plan</text>
+    <text x="757" y="148">/local_plan</text>
+    <text x="677" y="190">/opt_plan</text>
+    <text x="413" y="190">/controller/cmd_vel</text>
+    <text x="154" y="190">/cmd_vel</text>
+  </g>
+
+  <!-- Additional inputs use dashed arrows so they cannot be mistaken for routes. -->
+  <g class="aux">
+    <path d="M747 30H811V58"/>
+    <path d="M275 245V230"/>
+    <path d="M549 245V230"/>
+  </g>
+  <text class="signal" x="451" y="35">定位与感知（按需）</text>
+  <text class="topic" x="633" y="35">/nav/odom · /lio/cloud_world</text>
+  <text class="topic" x="275" y="265">/pause · /emergency_stop</text>
+  <text class="signal" x="511" y="265">机身里程计</text>
+  <text class="topic" x="591" y="265">/nav/odom</text>
+
+  <g>
+    <rect class="external" x="12" y="67" width="83" height="44" rx="12"/>
+    <text class="name" x="53" y="95">RViz</text>
+
+    <rect class="task" x="212" y="60" width="126" height="58" rx="3"/>
+    <text class="name" x="275" y="85">目标接收</text>
+    <text class="id" x="275" y="106">task_manager</text>
+
+    <rect class="stage" x="488" y="60" width="121" height="58" rx="3"/>
+    <text class="name" x="549" y="85">全局规划</text>
+    <text class="id" x="549" y="106">global_planner</text>
+
+    <rect class="stage" x="746" y="60" width="130" height="58" rx="3"/>
+    <text class="name" x="811" y="85">局部规划</text>
+    <text class="id" x="811" y="106">local_planner</text>
+
+    <rect class="stage" x="746" y="170" width="130" height="58" rx="3"/>
+    <text class="name" x="811" y="195">轨迹优化</text>
+    <text class="id" x="811" y="216">plan_optimizer</text>
+
+    <rect class="stage" x="488" y="170" width="121" height="58" rx="3"/>
+    <text class="name" x="549" y="195">跟踪控制</text>
+    <text class="id" x="549" y="216">controller</text>
+
+    <rect class="task" x="212" y="170" width="126" height="58" rx="3"/>
+    <text class="name" x="275" y="195">速度仲裁</text>
+    <text class="id" x="275" y="216">task_manager</text>
+
+    <rect class="external" x="12" y="177" width="83" height="44" rx="12"/>
+    <text class="name" x="53" y="205">机器人</text>
+  </g>
+</svg>

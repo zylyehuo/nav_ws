@@ -4,17 +4,29 @@ nav_ws 将全局规划、局部规划、轨迹优化和跟踪控制组织在同�
 
 ## 导航框架
 
-```mermaid
-flowchart LR
-    goal([导航目标]) --> globalPlan[全局规划] --> localPlan[局部规划] --> opt[轨迹优化]
-    opt --> ctrl[跟踪控制] --> state[导航状态机] --> robot([机器人])
-```
+![导航架构图：RViz 目标经任务管理、全局规划、局部规划、轨迹优化、跟踪控制和速度仲裁，最终到达机器人底盘](src/nav_core/docs/navigation-framework.svg)
 
-任务管理器接收 RViz 在 `/goal_pose` 下发的目标，通过 `/nav/global_goal` 交给全局规划阶段。跟踪控制器输出 `/controller/cmd_vel`，由导航状态机根据任务、暂停和急停状态发布最终速度 `/cmd_vel`。
+实线标注主链的默认 ROS 2 话题，虚线标注观测和状态输入。绿色框内的英文名对应配置项，蓝色框表示同一 `task_manager` 节点的目标接收与速度仲裁职责。
 
 模块设为 `false` 时仍经过对应阶段。全局规划关闭时，`/global_plan` 只含请求的目标位姿。局部规划关闭时，将 `/global_plan` 原样转发到 `/local_plan`。优化关闭时，将 `/local_plan` 原样转发到 `/opt_plan`。
 
-## 已接入模块
+## 工作空间模块
+
+| 目录 | 作用 |
+| --- | --- |
+| [nav_core](src/nav_core) | 读取框架配置并启动所选节点。任务管理器接收目标、转发计划，在暂停或急停时控制最终速度输出。 |
+| [nav_localization](src/nav_localization) | 根据传感器数据估计机器人位姿，为导航提供定位里程计和配准点云。 |
+| [nav_mapping](src/nav_mapping) | 独立运行建图算法，将雷达和 IMU 数据建成点云地图，供后续有图定位使用。 |
+| `nav_perception` | 感知模块预留目录，目前为空。 |
+| [nav_planning](src/nav_planning) | 全局规划器根据目标生成 `/global_plan`，局部规划器结合机器人状态与环境观测生成 `/local_plan`。 |
+| `nav_optimizer` | 独立轨迹优化器的预留目录，目前为空。默认由 `nav_core` 将局部计划原样转发到 `/opt_plan`。 |
+| [nav_control](src/nav_control) | 跟踪 `/opt_plan`，结合机身里程计计算速度指令，经 `/controller/cmd_vel` 交给任务管理器。 |
+| [nav_msg](src/nav_msg) | 定义导航节点交换的 ROS 2 消息，包括目标、计划、任务状态和停止通知。 |
+| [nav_simulation](src/nav_simulation) | 提供 Go2 仿真模型、步态控制和 Gazebo 测试场景。 |
+| [nav_resource](src/nav_resource) | 提供存放和安装二维、三维地图资源的目录。 |
+| [nav_utils](src/nav_utils) | 提供参考路径和 B 样条工具，以及用于发送目标和显示配置的 RViz 插件。 |
+
+## 已接入算法
 
 | 模块 | 实现 |
 | --- | --- |
