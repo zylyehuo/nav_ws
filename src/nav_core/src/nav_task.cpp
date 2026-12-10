@@ -178,13 +178,13 @@ class TaskManager final : public rclcpp::Node {
       return;
     }
     if (!settle_position_ || inside != settle_inside_ || last_odom_ < settle_stamp_ ||
-        distance(position, *settle_position_) > std::min(0.02, tolerance_ * 0.1)) {
+        distance(position, *settle_position_) > std::min(0.005, tolerance_ * 0.1)) {
       settle_position_ = position;
       settle_stamp_ = last_odom_;
       settle_inside_ = inside;
       return;
     }
-    if (last_odom_ - settle_stamp_ < 0.3)
+    if (last_odom_ - settle_stamp_ < 0.5)
       return;
     halt();
     // Retry an unfinished approach to the requested goal once. A deliberately
