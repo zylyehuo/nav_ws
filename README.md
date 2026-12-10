@@ -23,11 +23,11 @@ RViz 下发的目标先进入全局规划阶段。启用固定路线规划器时
 
 | 模块 | 实现 |
 | --- | --- |
-| 全局规划 | `fixed_route_planner` |
+| 全局规划 | [fixed_route_planner](src/nav_planning/global_planner/fixed_route_planner) |
 | 局部规划 | [SCAN-Planner](src/nav_planning/local_planner/scan_planner_go2)、[EGO-Planner-2D](src/nav_planning/local_planner/ego_planner_2d_go2)、[EGO-Planner-3D](src/nav_planning/local_planner/ego_planner_3d_go2)、[ART-Planner](src/nav_planning/local_planner/art_planner_go2)、[CMU-Planner](src/nav_planning/local_planner/cmu_planner_go2) |
-| 跟踪控制 | `pid_go2_controller` |
-| 定位 | Super-LIO、FAST-LIO2、Elevator-LIO、SuperOdom |
-| 独立建图 | CT-LIO、LIGO、FAST-LIO2 |
+| 跟踪控制 | [pid_go2_controller](src/nav_control/pid/pid_go2_controller) |
+| 定位 | [Super-LIO](src/nav_localization/super_lio)、[FAST-LIO2](src/nav_localization/fast_lio2)、[Elevator-LIO](src/nav_localization/elevator_lio)、[SuperOdom](src/nav_localization/superodom) |
+| 独立建图 | [CT-LIO](src/nav_mapping/ct_lio)、[LIGO](src/nav_mapping/ligo)、[FAST-LIO2](src/nav_mapping/fast_lio2) |
 
 ## 安装与构建
 
