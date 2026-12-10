@@ -698,7 +698,7 @@ namespace ego_planner
         // A*路径的中点
         int Astar_id = a_star_pathes[i].size() / 2, last_Astar_id; // Let "Astar_id = id_of_the_most_far_away_Astar_point" will be better, but it needs more computation
         // 路径点和控制点之间的点积，判断当前路径点在控制点方向 ctrl_pts_law 的哪一侧
-        double val = (a_star_pathes[i][Astar_id] - init_points.col(j)).dot(ctrl_pts_law), last_val = val;
+        double val = (a_star_pathes.at(i).at(Astar_id) - init_points.col(j)).dot(ctrl_pts_law), last_val = val;
         while (Astar_id >= 0 && Astar_id < (int)a_star_pathes[i].size())
         {
           last_Astar_id = Astar_id;
@@ -709,7 +709,7 @@ namespace ego_planner
           else
             ++Astar_id;
 
-          val = (a_star_pathes[i][Astar_id] - init_points.col(j)).dot(ctrl_pts_law);
+          val = (a_star_pathes.at(i).at(Astar_id) - init_points.col(j)).dot(ctrl_pts_law);
 
           if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
           {
@@ -768,7 +768,7 @@ namespace ego_planner
         Eigen::Vector3d middle_point = (init_points.col(segment_ids[i].second) + init_points.col(segment_ids[i].first)) / 2;
         // 计算A*中点并判断方向，同上
         int Astar_id = a_star_pathes[i].size() / 2, last_Astar_id; // Let "Astar_id = id_of_the_most_far_away_Astar_point" will be better, but it needs more computation
-        double val = (a_star_pathes[i][Astar_id] - middle_point).dot(ctrl_pts_law), last_val = val;
+        double val = (a_star_pathes.at(i).at(Astar_id) - middle_point).dot(ctrl_pts_law), last_val = val;
         while (Astar_id >= 0 && Astar_id < (int)a_star_pathes[i].size())
         {
           last_Astar_id = Astar_id;
@@ -779,7 +779,7 @@ namespace ego_planner
             ++Astar_id;
 
           // 和上面不一样，这里减去的是中点
-          val = (a_star_pathes[i][Astar_id] - middle_point).dot(ctrl_pts_law);
+          val = (a_star_pathes.at(i).at(Astar_id) - middle_point).dot(ctrl_pts_law);
 
           if (val * last_val <= 0 && (abs(val) > 0 || abs(last_val) > 0)) // val = last_val = 0.0 is not allowed
           {
@@ -1412,7 +1412,7 @@ namespace ego_planner
         {
           Eigen::Vector3d ctrl_pts_law(cps_.points.col(j + 1) - cps_.points.col(j - 1)), intersection_point;
           int Astar_id = a_star_pathes[i].size() / 2, last_Astar_id; // Let "Astar_id = id_of_the_most_far_away_Astar_point" will be better, but it needs more computation
-          double val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law), last_val = val;
+          double val = (a_star_pathes.at(i).at(Astar_id) - cps_.points.col(j)).dot(ctrl_pts_law), last_val = val;
           while (Astar_id >= 0 && Astar_id < (int)a_star_pathes[i].size())
           {
             last_Astar_id = Astar_id;
@@ -1422,7 +1422,7 @@ namespace ego_planner
             else
               ++Astar_id;
 
-            val = (a_star_pathes[i][Astar_id] - cps_.points.col(j)).dot(ctrl_pts_law);
+            val = (a_star_pathes.at(i).at(Astar_id) - cps_.points.col(j)).dot(ctrl_pts_law);
 
             // cout << val << endl;
 

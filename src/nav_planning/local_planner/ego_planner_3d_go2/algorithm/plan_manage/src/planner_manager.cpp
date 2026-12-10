@@ -1,6 +1,7 @@
 // #include <fstream>
 #include <ego_planner/planner_manager.h>
 #include <thread>
+#include <stdexcept>
 #include "visualization_msgs/msg/marker.hpp" // zx-todo
 
 namespace ego_planner
@@ -49,6 +50,7 @@ namespace ego_planner
   bool EGOPlannerManager::reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d start_vel,
                                         Eigen::Vector3d start_acc, Eigen::Vector3d local_target_pt,
                                         Eigen::Vector3d local_target_vel, bool flag_polyInit, bool flag_randomPolyTraj)
+  try
   {
     static int count = 0;
     printf("\033[47;30m\n[drone %d replan %d]==============================================\033[0m\n", pp_.drone_id, count++);
@@ -346,6 +348,15 @@ namespace ego_planner
     // success. YoY
     continous_failures_count_ = 0;
     return true;
+  }
+  catch (const std::out_of_range &error)
+  {
+    // The native intersection search can step past an A* path endpoint.
+    // That invocation has no defined upstream result.
+    ++continous_failures_count_;
+    RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
+                         "Rejected out-of-range EGO solve: %s", error.what());
+    return false;
   }
 
   bool EGOPlannerManager::EmergencyStop(Eigen::Vector3d stop_pos)

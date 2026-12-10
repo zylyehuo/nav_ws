@@ -42,19 +42,19 @@
     manager/use_distinctive_trajs: true  # evaluate alternative detours as in the upstream single-robot launch
     manager/feasibility_tolerance: 0.05
     optimization/lambda_smooth: 1.0
-    optimization/lambda_collision: 2.0
+    optimization/lambda_collision: 0.5
     optimization/lambda_feasibility: 0.1
     optimization/lambda_fitness: 1.0
-    optimization/dist0: 0.7
+    optimization/dist0: 0.5  # upstream soft clearance for spline control points (m)
     optimization/swarm_clearance: 0.5
     bspline/limit_ratio: 1.1
     prediction/lambda: 1.0
     prediction/predict_rate: 1.0
     fsm/flight_type: 1
-    fsm/planning_horizon: 4.0
+    fsm/planning_horizon: 7.5
     manager/max_vel: 1.5
     manager/max_acc: 1.0
-    manager/planning_horizon: 4.0
+    manager/planning_horizon: 7.5
     manager/drone_id: -1
     optimization/max_vel: 1.5
     optimization/max_acc: 1.0
