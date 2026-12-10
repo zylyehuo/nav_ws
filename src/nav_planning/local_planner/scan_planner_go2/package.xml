@@ -2,7 +2,7 @@
 <package format="3">
   <name>scan_planner_go2</name>
   <version>0.1.0</version>
-  <description>SCAN Go2 local trajectory generation and replanning</description>
+  <description>SCAN-Planner: local trajectory generation and replanning</description>
   <maintainer email="iszhouxin@zju.edu.cn">SCAN-Planner maintainers</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

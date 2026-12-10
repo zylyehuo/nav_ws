@@ -6,7 +6,7 @@
 
 ```bash
 source install/setup.bash
-ros2 launch ct_lio run_eskf_rslidar.launch.py
+ros2 launch ct_lio run_go2.launch.py
 ```
 
-配置在本包 `config/` 中。修改后在工作空间根目录增量构建并重启节点；也可通过 launch 的 `config_path` 参数指定配置绝对路径。
+Go2 入口读取 [mapping_go2.yaml](config/mapping_go2.yaml)。MID-360 使用 `run_mid360.launch.py`，读取 [mapping_mid360.yaml](config/mapping_mid360.yaml)。

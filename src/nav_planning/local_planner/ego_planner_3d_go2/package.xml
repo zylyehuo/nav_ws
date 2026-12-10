@@ -2,7 +2,7 @@
 <package format="3">
   <name>ego_planner_3d_go2</name>
   <version>0.1.0</version>
-  <description>EGO 3D local planner nav interface</description>
+  <description>EGO-Planner-3D: local trajectory planning on a voxel grid</description>
   <maintainer email="ma@todo.todo">ma</maintainer>
   <license>GPL-3.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

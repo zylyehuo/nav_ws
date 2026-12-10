@@ -2,7 +2,7 @@
 <package format="3">
   <name>ego_planner_2d_go2</name>
   <version>0.1.0</version>
-  <description>EGO Planner 2D with the nav framework runtime interface</description>
+  <description>EGO-Planner-2D: local trajectory planning on a planar grid</description>
   <maintainer email="juchunyu@qq.com">juchunyu</maintainer>
   <license>MIT</license>
   <license>GPL-3.0</license>

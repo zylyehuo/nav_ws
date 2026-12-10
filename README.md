@@ -23,8 +23,8 @@ RViz 下发的目标先进入全局规划阶段。启用固定路线规划器时
 
 | 模块 | 实现 |
 | --- | --- |
-| 全局规划 | 固定路线规划器 |
-| 局部规划 | SCAN-Planner、EGO-Planner-2D、EGO-Planner-3D、ArtPlanner、CMU 局部规划器 |
+| 全局规划 | `fixed_route_planner` |
+| 局部规划 | [SCAN-Planner](src/nav_planning/local_planner/scan_planner_go2)、[EGO-Planner-2D](src/nav_planning/local_planner/ego_planner_2d_go2)、[EGO-Planner-3D](src/nav_planning/local_planner/ego_planner_3d_go2)、[ART-Planner](src/nav_planning/local_planner/art_planner_go2)、[CMU-Planner](src/nav_planning/local_planner/cmu_planner_go2) |
 | 跟踪控制 | `pid_go2_controller` |
 | 定位 | Super-LIO、FAST-LIO2、Elevator-LIO、SuperOdom |
 | 独立建图 | CT-LIO、LIGO、FAST-LIO2 |
@@ -76,13 +76,13 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 | --- | --- |
 | 密集障碍 | 在上面的仿真命令中切换 `100.world`、`300.world` 或 `500.world`。[场景文件](src/nav_simulation/sim_worlds/obstacles/worlds) |
 | 多楼层 | 使用 `floor_world` 包中的 `worlds/floor.world`，设置出生位姿 `x:=-5.3 y:=6.5 z:=0.40 yaw:=-1.5708`。[楼层场景](src/nav_simulation/sim_worlds/floor/worlds) |
-| 有图定位 | 终端二改用 `go2_odom.launch.py`，通过 `map:=<PCD绝对路径>` 选择与场景对应的地图，在 RViz 用 **2D Pose Estimate** 给出初始位置和朝向。先验 PCD 需自行准备。 |
+| 有图定位 | 终端二改用 `go2_odom.launch.py`，通过 `map:=/path/to/map.pcd` 选择与场景对应的地图，在 RViz 用 **2D Pose Estimate** 给出初始位置和朝向。先验 PCD 需自行准备。 |
 | 遥控建图 | 仿真入口添加 `mode:=mapping`，在单独终端启动对应入口，CT-LIO 用 `run_go2.launch.py`，FAST-LIO2 和 LIGO 用 `mapping_go2.launch.py`。[建图工作空间](src/nav_mapping) |
 | 实物导航 | 启动传感器驱动与定位，核对坐标系、外参和底盘速度话题，然后运行 `ros2 launch nav_core nav_core.launch.py use_sim_time:=false`。 |
 
 ## 配置与运行控制
 
-默认示例使用单点全局计划、SCAN 局部规划和 `pid_go2_controller`。切换算法时修改 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller`。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
+默认示例使用单点全局计划、SCAN-Planner 和 `pid_go2_controller`。切换算法时修改 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller`。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
 
 | 操作 | 置为 `true` | 恢复 `false` |
 | --- | --- | --- |

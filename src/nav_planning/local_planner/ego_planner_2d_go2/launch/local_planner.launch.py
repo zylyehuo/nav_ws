@@ -9,7 +9,7 @@ from launch_ros.actions import Node
 def setup(context):
     v = lambda k: LaunchConfiguration(k).perform(context)
     if v('cloud_is_world').lower() != 'true':
-        raise ValueError('EGO 2D requires registered world-frame cloud')
+        raise ValueError('EGO-Planner-2D requires registered world-frame cloud')
     return [
         Node(
             package='ego_planner_2d_go2',

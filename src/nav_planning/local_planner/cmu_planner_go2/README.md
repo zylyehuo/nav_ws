@@ -1,5 +1,8 @@
-<img src="img/header.jpg" alt="Header" width="100%"/>
+# CMU-Planner
 
-The repository is meant for leveraging system development and robot deployment for ground-based autonomous navigation and exploration. Containing a variety of simulation environments, autonomous navigation modules such as collision avoidance, terrain traversability analysis, waypoint following, etc, and a set of visualization tools, users can develop autonomous navigation systems and later on port those systems onto real robots for deployment.
+在导航配置中选择 `local_planner: cmu_planner_go2`。地形分析节点处理点云，局部规划节点结合地形和导航目标选取候选路径。两个节点由同一个[启动文件](launch/local_planner.launch.py)加载。
 
-Please use instructions on our [project page](https://www.cmu-exploration.com).
+- [地形分析参数](config/terrain_analysis.yaml)
+- [局部路径选择参数](config/local_planner.yaml)
+
+本包适配自 [cmu_planner](https://github.com/SJTU-MKH/cmu_planner)。原始自主探索系统及其使用说明见 [CMU 项目主页](https://www.cmu-exploration.com)。
