@@ -101,6 +101,13 @@ def setup(context):
     global_planner = modules.get('global_planner', False)
     local_planner = modules.get('local_planner', False)
     optimizer = modules.get('plan_optimizer', False)
+    goal_tolerance = modules.get('goal_tolerance', 0.20)
+    if (
+        type(goal_tolerance) not in (int, float)
+        or not math.isfinite(goal_tolerance)
+        or goal_tolerance <= 0
+    ):
+        raise ValueError('goal_tolerance must be a finite, positive distance in metres')
 
     def resolve(stage, name):
         if not isinstance(name, str) or name not in registry.get(stage, {}):
@@ -180,6 +187,7 @@ def setup(context):
                     'pose_source': value('pose_source'),
                     'use_global_planner': global_planner is not False,
                     'use_local_planner': local is not None,
+                    'goal_tolerance': float(goal_tolerance),
                     'goal_dimensions': 3,  # Task goals keep XYZ semantics for every planner.
                     'use_plan_optimizer': optimizer is not False,
                 },
