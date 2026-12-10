@@ -101,6 +101,12 @@ private:
   }
 
   double estimateDesiredYaw(double t_cur, const Eigen::Vector3d &pos_des) const {
+    if (!spline_input_ && path_points_.size() == 1) {
+      if (use_path_orientation_)
+        return path_yaws_.front();
+      const Eigen::Vector2d offset = (pos_des - odom_pos_).head<2>();
+      return offset.norm() < finish_dist_ ? odom_yaw_ : std::atan2(offset.y(), offset.x());
+    }
     if (!spline_input_ && use_path_orientation_) {
       const auto i = pathSegment(t_cur);
       if (geometric_path_ &&
@@ -270,7 +276,7 @@ private:
     path_times_.clear();
     path_speeds_.clear();
     path_yaws_.clear();
-    if (msg->poses.size() < 2 || max_vx_ <= 0 || !have_odom_ ||
+    if (msg->poses.empty() || max_vx_ <= 0 || !have_odom_ ||
         msg->header.frame_id != odom_frame_) {
       publishStop();
       return;
@@ -324,11 +330,11 @@ private:
       path_times_.push_back(t);
       path_points_.push_back(point);
     }
-    if (path_points_.size() < 2) {
+    if (path_points_.size() == 1 && msg->poses.size() > 1) {
       publishStop();
       return;
     }
-    if (geometric_path_)
+    if (geometric_path_ && path_points_.size() > 1)
       preparePathSpeeds();
     traj_duration_ = path_times_.back();
     last_update_time_ = now();
@@ -426,6 +432,8 @@ private:
   // Untimed paths have no clock schedule. Track the measured projection;
   // timestamps shared by every pose are publication times, not arrival times.
   double projectedPathProgress(bool initialize = false) const {
+    if (path_points_.size() == 1)
+      return 0.0;
     double best = std::numeric_limits<double>::infinity(), progress = exec_time_;
     const size_t first = initialize ? 0 : pathSegment(exec_time_);
     for (size_t i = first; i + 1 < path_points_.size(); ++i) {
@@ -479,6 +487,8 @@ private:
   Eigen::Vector3d desiredPosition(double t) const {
     if (spline_input_)
       return spline_[0].evaluateDeBoorT(t);
+    if (path_points_.size() == 1)
+      return path_points_.front();
     size_t i = pathSegment(t);
     double ratio =
         std::clamp((t - path_times_[i]) / (path_times_[i + 1] - path_times_[i]), 0.0, 1.0);

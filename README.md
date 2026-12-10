@@ -17,7 +17,7 @@ flowchart TD
 
 RViz 下发的目标先进入全局规划阶段。启用固定路线规划器时，局部规划接收全局路线。设置 `global_planner: false` 时，全局阶段仍发布 `/global_plan`，其中只包含请求的目标位姿。
 
-设置 `local_planner: false` 时，局部阶段转发全局路线。若全局规划也关闭，局部阶段用当前位姿和目标组成直达线段，此模式没有避障能力。设置 `plan_optimizer: false` 时，优化阶段将局部规划结果原样发布到 `/opt_plan`，供控制器跟踪。
+设置 `local_planner: false` 时，局部阶段将 `/global_plan` 原样发布到 `/local_plan`。全局和局部规划均关闭时，这两个话题都只含请求的目标位姿。设置 `plan_optimizer: false` 时，优化阶段将 `/local_plan` 原样发布到 `/opt_plan`，供控制器跟踪。
 
 ## 已接入模块
 

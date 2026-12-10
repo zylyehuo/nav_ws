@@ -189,7 +189,7 @@ class TaskManager final : public rclcpp::Node {
     halt();
     // Retry an unfinished approach to the requested goal once. A deliberately
     // partial global route cannot certify completion of the original task.
-    if (!inside && !retried_arrival_ && plan_ &&
+    if (!inside && !retried_arrival_ && plan_ && !plan_->path.poses.empty() &&
         distance(plan_->path.poses.back().pose.position, goal_->pose.position) < tolerance_) {
       Pose request = *goal_;
       request.header.stamp = now();
@@ -239,7 +239,16 @@ class TaskManager final : public rclcpp::Node {
     global_goal_pub_->publish(request);
   }
   bool acceptPlan(const Plan &msg) {
-    bool valid = (global_ ? msg.path.poses.size() >= 2 : msg.path.poses.size() == 1) && msg.path.header.frame_id == frame_;
+    const auto count = msg.path.poses.size();
+    bool valid = msg.path.header.frame_id == frame_;
+    if (!global_)
+      valid = valid && msg.representation == Plan::PATH && count == 1;
+    else if (local_)
+      valid = valid && count >= 2;  // The local planner consumes sampled reference poses.
+    else if (msg.representation == Plan::BSPLINE)
+      valid = valid && !msg.control_points.empty();  // Display samples are optional.
+    else
+      valid = valid && msg.representation == Plan::PATH && count > 0;
     for (const auto &p : msg.path.poses)
       valid = valid && finite(p.pose.position);
     // DDS does not order odometry against /clock. Keep a valid plan pending
@@ -260,19 +269,8 @@ class TaskManager final : public rclcpp::Node {
     // In particular, executing a partial route must not report task success.
     state(local_ ? (state_ == "ACTIVE" || state_ == "REPLANNING" ? "REPLANNING" : "PLANNING")
                  : "ACTIVE");
-    if (!local_) {
-      if (global_) {
-        local_plan_pub_->publish(msg);
-      } else {
-        // The controller needs a segment. Keep global_plan itself goal-only.
-        auto direct = msg;
-        Pose start;
-        start.header = direct.path.header;
-        start.pose = odom_->pose.pose;
-        direct.path.poses.insert(direct.path.poses.begin(), start);
-        local_plan_pub_->publish(direct);
-      }
-    }
+    if (!local_)
+      local_plan_pub_->publish(msg);
     return true;
   }
   void plannerStatus(const Status &msg) {
