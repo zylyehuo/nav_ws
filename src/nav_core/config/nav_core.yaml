@@ -7,7 +7,7 @@ plan_optimizer: false
 controller: pid_go2_controller  # 五个局部规划器共用；必选，不能为 false
 
 # 任务到达判定
-goal_tolerance: 0.20  # 单位 m；定位位置与最终目标的三维距离小于此值时，任务到达
+goal_tolerance: 0.20  # 单位 m；机身停稳且定位位置与最终目标的三维距离小于此值时，任务到达
 
 # T_imu_base：机器人本体坐标系在定位 IMU 坐标系中的位姿。
 odom_robo:

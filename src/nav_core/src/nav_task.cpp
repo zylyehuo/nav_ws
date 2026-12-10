@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Yiliang Zhou. Apache-2.0.
 // Task state, plan routing and command arbitration; no planner-specific logic.
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <nav_interfaces/msg/nav_goal.hpp>
+#include <nav_interfaces/msg/nav_plan_status.hpp>
 #include <nav_interfaces/msg/nav_stop.hpp>
 #include <nav_interfaces/msg/nav_status.hpp>
 
@@ -46,7 +48,12 @@ class TaskManager final : public rclcpp::Node {
   std::optional<Pose> goal_;
   std::optional<Plan> plan_;
   std::optional<Plan> pending_global_plan_;
+  std::optional<std_msgs::msg::Header> execution_header_;
   std::optional<Odom> odom_;
+  bool trajectory_finished_ = false, settle_inside_ = false;
+  bool retried_arrival_ = false;
+  std::optional<geometry_msgs::msg::Point> settle_position_;
+  double settle_stamp_ = 0.;
   Twist command_;
   rclcpp::Publisher<String>::SharedPtr state_pub_;
   rclcpp::Publisher<Stop>::SharedPtr stop_pub_;
@@ -92,6 +99,7 @@ class TaskManager final : public rclcpp::Node {
     if (paused_ == enabled)
       return;
     paused_ = enabled;
+    settle_position_.reset();
     brake();
     publishState();
   }
@@ -152,15 +160,51 @@ class TaskManager final : public rclcpp::Node {
     const double age = seconds() - last_odom_;
     return odom_ && age >= 0 && age < .5;
   }
-  bool atGoal() const {
-    if (!fresh() || !goal_)
-      return false;
-    const auto &a = odom_->pose.pose.position;
-    const auto &b = goal_->pose.position;
-    return std::sqrt(std::pow(a.x - b.x, 2) + std::pow(a.y - b.y, 2) +
-                     (dimensions_ == 3 ? std::pow(a.z - b.z, 2) : 0.)) < tolerance_;
+  // Use distinct localization samples so odometry and TF pose sources have
+  // the same arrival criterion, including when twist is unavailable.
+  void checkArrival() {
+    if (paused_ || !running() || !fresh() || !goal_) {
+      settle_position_.reset();
+      return;
+    }
+    auto position = odom_->pose.pose.position;
+    auto target = goal_->pose.position;
+    if (dimensions_ == 2)
+      target.z = position.z = 0.;
+    const double error = distance(position, target);
+    const bool inside = error < tolerance_;
+    if (!inside && !trajectory_finished_) {
+      settle_position_.reset();
+      return;
+    }
+    if (!settle_position_ || inside != settle_inside_ || last_odom_ < settle_stamp_ ||
+        distance(position, *settle_position_) > std::min(0.02, tolerance_ * 0.1)) {
+      settle_position_ = position;
+      settle_stamp_ = last_odom_;
+      settle_inside_ = inside;
+      return;
+    }
+    if (last_odom_ - settle_stamp_ < 0.3)
+      return;
+    halt();
+    // Retry an unfinished approach to the requested goal once. A deliberately
+    // partial global route cannot certify completion of the original task.
+    if (!inside && !retried_arrival_ && plan_ &&
+        distance(plan_->path.poses.back().pose.position, goal_->pose.position) < tolerance_) {
+      Pose request = *goal_;
+      request.header.stamp = now();
+      RCLCPP_INFO(get_logger(), "Settled %.3f m from goal after trajectory completion; retrying the original goal", error);
+      goal(request, true);
+      return;
+    }
+    state(inside ? "SUCCEEDED" : "FAILED");
+    RCLCPP_INFO(get_logger(),
+                "Settled goal check: %s, odometry stamp %.9f, position=(%.3f, %.3f, %.3f), "
+                "error=%.3f m, tolerance=%.3f m",
+                state_.c_str(), last_odom_, position.x, position.y, odom_->pose.pose.position.z,
+                error, tolerance_);
   }
-  void goal(const Pose &msg) {
+  void goal(const Pose &msg, bool retry = false) {
     if (emergency_stop_)
       return;
     if (!msg.header.frame_id.empty() && msg.header.frame_id != frame_) {
@@ -179,6 +223,10 @@ class TaskManager final : public rclcpp::Node {
     ++task_id_;
     pending_global_plan_.reset();
     goal_ = msg;
+    execution_header_.reset();
+    retried_arrival_ = retry;
+    trajectory_finished_ = false;
+    settle_position_.reset();
     Goal request;
     request.task_id = task_id_;
     request.header = msg.header;
@@ -243,26 +291,8 @@ class TaskManager final : public rclcpp::Node {
       state(status);
     else if (status == "PLAN_FINISHED")
       state("ACTIVE");
-    else if (status == "TRAJECTORY_FINISHED") {
-      const bool reached = atGoal();
-      halt();
-      state(reached ? "SUCCEEDED" : "FAILED");
-      if (!reached) {
-        if (odom_ && goal_) {
-          const auto &p = odom_->pose.pose.position;
-          const auto &g = goal_->pose.position;
-          RCLCPP_ERROR(get_logger(),
-                       "Trajectory finished before reaching the requested goal: "
-                       "position=(%.3f, %.3f, %.3f), goal=(%.3f, %.3f, %.3f), "
-                       "error_xy=%.3f m, error_z=%.3f m, tolerance=%.3f m, "
-                       "dimensions=%d, odom_age=%.3f s",
-                       p.x, p.y, p.z, g.x, g.y, g.z, std::hypot(p.x - g.x, p.y - g.y), p.z - g.z,
-                       tolerance_, dimensions_, seconds() - last_odom_);
-        } else {
-          RCLCPP_ERROR(get_logger(), "Trajectory finished without a valid odometry or goal");
-        }
-      }
-    }
+    else if (status == "TRAJECTORY_FINISHED")
+      trajectory_finished_ = true;
   }
   void tick() {
     if (emergency_stop_) {
@@ -313,10 +343,7 @@ class TaskManager final : public rclcpp::Node {
       RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 5000,
                            "Waiting for localization input; simulation ground "
                            "truth is not used.");
-    if (running() && valid_odom && atGoal()) {
-      halt();
-      state("SUCCEEDED");
-    }
+    checkArrival();
     const bool allowed = state_ == "ACTIVE" || state_ == "REPLANNING" ||
                          (hold_ && (state_ == "PLANNING" || state_ == "EMERGENCY_STOP"));
     cmd_pub_->publish(!paused_ && allowed && valid_odom && t - last_cmd_ >= 0 && t - last_cmd_ < .3 ? command_
@@ -331,6 +358,8 @@ class TaskManager final : public rclcpp::Node {
 
 public:
   void halt() {
+    trajectory_finished_ = false;
+    settle_position_.reset();
     brake();
     pending_global_plan_.reset();
     hold_ = false;
@@ -438,10 +467,21 @@ public:
     subscribe<Plan>("opt_plan", [this](const Plan &m) {
       if (!running() || m.task_id != task_id_)
         return;
+      if (!local_ && execution_header_ != m.path.header) {
+        execution_header_ = m.path.header;
+        trajectory_finished_ = false;
+      }
       if (m.hold_position != hold_)
         brake();
       hold_ = m.hold_position;
     });
+    if (!local_) {
+      // With the local stage forwarding, the complete route is one controller plan.
+      subscribe<nav_interfaces::msg::NavPlanStatus>("controller/plan_completed", [this](const auto &m) {
+        if (running() && !hold_ && m.completed && m.task_id == task_id_ && execution_header_ == m.header)
+          trajectory_finished_ = true;
+      });
+    }
     subscribe<Plan>("global_plan", [this](const Plan &m) {
       if (running() && m.task_id == task_id_)
         acceptPlan(m);
