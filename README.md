@@ -111,11 +111,18 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 感谢以下项目的作者和贡献者。
 
-**定位与建图**
+**定位**
 
-- [Super-LIO](https://github.com/Liansheng-Wang/Super-LIO)、[Elevator-LIO](https://github.com/xiaofan4122/Elevator-LIO)、[SuperOdom](https://github.com/superxslam/SuperOdom) 提供激光雷达与 IMU 定位算法。
-- [FAST-LIO](https://github.com/hku-mars/FAST_LIO) 提供 FAST-LIO2 原始实现，[FAST_LIO_ROS2](https://github.com/Ericsii/FAST_LIO_ROS2) 提供 ROS 2 移植。
-- [CT-LIO](https://github.com/chengwei0427/ct-lio) 和 [LIGO](https://github.com/Joanna-HE/LIGO.) 提供建图算法。
+- [Super-LIO](https://github.com/Liansheng-Wang/Super-LIO)
+- [FAST-LIO2](https://github.com/hku-mars/FAST_LIO)（[ROS 2 移植](https://github.com/Ericsii/FAST_LIO_ROS2)）
+- [Elevator-LIO](https://github.com/xiaofan4122/Elevator-LIO)
+- [SuperOdom](https://github.com/superxslam/SuperOdom)
+
+**建图**
+
+- [CT-LIO](https://github.com/chengwei0427/ct-lio)
+- [LIGO](https://github.com/Joanna-HE/LIGO.)
+- [FAST-LIO2](https://github.com/hku-mars/FAST_LIO)（[ROS 2 移植](https://github.com/Ericsii/FAST_LIO_ROS2)）
 
 **局部规划**
 
