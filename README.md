@@ -114,7 +114,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 **定位**
 
 - [Super-LIO](https://github.com/Liansheng-Wang/Super-LIO)
-- [FAST-LIO2](https://github.com/hku-mars/FAST_LIO)（[ROS 2 移植](https://github.com/Ericsii/FAST_LIO_ROS2)）
+- [FAST-LIO2](https://github.com/hku-mars/FAST_LIO)
 - [Elevator-LIO](https://github.com/xiaofan4122/Elevator-LIO)
 - [SuperOdom](https://github.com/superxslam/SuperOdom)
 
@@ -122,7 +122,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 - [CT-LIO](https://github.com/chengwei0427/ct-lio)
 - [LIGO](https://github.com/Joanna-HE/LIGO.)
-- [FAST-LIO2](https://github.com/hku-mars/FAST_LIO)（[ROS 2 移植](https://github.com/Ericsii/FAST_LIO_ROS2)）
+- [FAST-LIO2](https://github.com/hku-mars/FAST_LIO)
 
 **局部规划**
 
