@@ -128,7 +128,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 
 - [SCAN-Planner](https://github.com/wuyi2121/SCAN-Planner)
 - [EGO-Planner-2D](https://github.com/JackJu-HIT/Ego-Planner-2D-ROS2/tree/develop)（二维实现）
-- [EGO-Planner-Swarm](https://github.com/ZJU-FAST-Lab/ego-planner-swarm/tree/ros2_version)（EGO-Planner-3D 使用的 ROS 2 分支）
+- [EGO-Planner-3D](https://github.com/ZJU-FAST-Lab/ego-planner-swarm/tree/ros2_version)
 - [ART-Planner](https://github.com/leggedrobotics/art_planner)
 - [CMU-Planner](https://github.com/SJTU-MKH/cmu_planner)，源自 [Autonomous Exploration Development Environment](https://github.com/HongbiaoZ/autonomous_exploration_development_environment)
 
