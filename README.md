@@ -1,12 +1,12 @@
 # 导航框架
 
-nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组织在同一条导航链路中。可以在同一场景切换规划器，沿用相同的定位输入和控制器，比较机器人如何到达目标。仓库提供 Unitree Go2 的 Gazebo 示例，机器人坐标系、传感器话题和底盘速度接口可在配置中设置。
+nav_ws 是一个模块化的 ROS 2 机器人导航框架。全局规划、局部规划、路径或轨迹优化和跟踪控制通过统一接口传递目标、计划和速度指令。各阶段的实现可分别通过配置选择。接入新的机器人或仿真平台时，可按平台的坐标系和话题连接定位、传感器与运动控制接口。
 
 ## 节点与话题
 
-![导航架构图：RViz 目标经任务管理、全局规划、局部规划、路径或轨迹优化、跟踪控制和底盘速度输出，最终到达机器人底盘](assets/navigation-framework.svg)
+![导航架构图：RViz 目标经任务管理、全局规划、局部规划、路径或轨迹优化、跟踪控制和速度指令输出，最终到达机器人](assets/navigation-framework.svg)
 
-实线表示目标、计划和速度指令的传递方向。绿色框对应可配置的算法阶段，两个蓝色框属于同一个 `task_manager` 节点。它接收目标，也决定何时向底盘发送控制器指令。任务允许运动、定位有效且控制指令新鲜时，它将指令发到 `/cmd_vel`，其余时间发送零速度。
+实线表示目标、计划和速度指令的传递方向。绿色框对应可配置的算法阶段，两个蓝色框属于同一个 `task_manager` 节点。它接收目标，也决定何时向机器人发送速度指令。任务允许运动、定位有效且控制指令新鲜时，它将指令发到 `/cmd_vel`，其余时间发送零速度。
 
 虚线表示观测和开关输入，图中标注的是默认话题名。任务管理器可通过 `/nav/odom` 获取机身位姿。局部规划器和跟踪控制器按需使用机身里程计。局部规划器也可订阅配准点云 `/lio/cloud_world` 和对应的传感器位姿 `/lio/cloud_odom`。
 
@@ -36,7 +36,7 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 | [nav_optimizer](src/nav_optimizer) | 为独立的路径或轨迹优化器预留。默认由 `nav_core` 将局部计划原样转发到 `/opt_plan`。 |
 | [nav_control](src/nav_control) | 跟踪 `/opt_plan`，结合机身里程计计算速度指令，经 `/controller/cmd_vel` 交给任务管理器。 |
 | [nav_msg](src/nav_msg) | 定义导航节点交换的 ROS 2 消息，包括目标、计划、任务状态和停止通知。 |
-| [nav_simulation](src/nav_simulation) | 提供 Go2 仿真模型、步态控制和 Gazebo 测试场景。 |
+| [nav_simulation](src/nav_simulation) | 存放机器人仿真模型、运动控制组件和测试场景。 |
 | [nav_resource](src/nav_resource) | 提供存放和安装二维、三维地图资源的目录。 |
 | [nav_utils](src/nav_utils) | 提供参考路径和 B 样条工具，以及用于发送目标和显示配置的 RViz 插件。 |
 
@@ -52,7 +52,7 @@ nav_ws 将全局规划、局部规划、路径或轨迹优化和跟踪控制组�
 
 ## 安装与构建
 
-以下命令假设工作空间位于 `~/nav_ws`，已安装 ROS 2 Humble、Gazebo Fortress、ROS–Gazebo 桥接及所选算法的依赖。Go2 默认步态控制还需 Python 能导入 `torch`。
+以下命令假设工作空间位于 `~/nav_ws`，已安装 ROS 2 Humble 及待构建软件包的依赖。下文的 Go2 仿真示例使用 Gazebo Fortress 和 ROS–Gazebo 桥接，默认步态控制还需 Python 能导入 `torch`。
 
 ```bash
 cd ~/nav_ws
@@ -99,7 +99,7 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 | 多楼层 | 使用 `floor_world` 包中的 `worlds/floor.world`，设置出生位姿 `x:=-5.3 y:=6.5 z:=0.40 yaw:=-1.5708`。[楼层场景](src/nav_simulation/sim_worlds/floor/worlds) |
 | 有图定位 | 终端二改用 `go2_odom.launch.py`，通过 `map:=/path/to/map.pcd` 选择与场景对应的地图，在 RViz 用 **2D Pose Estimate** 给出初始位置和朝向。先验 PCD 需自行准备。 |
 | 遥控建图 | 仿真入口添加 `mode:=mapping`，在单独终端启动对应入口，CT-LIO 用 `run_go2.launch.py`，FAST-LIO2 和 LIGO 用 `mapping_go2.launch.py`。[建图工作空间](src/nav_mapping) |
-| 实物导航 | 启动传感器驱动与定位，核对坐标系、外参和底盘速度话题，然后运行 `ros2 launch nav_core nav_core.launch.py use_sim_time:=false`。 |
+| 实物导航 | 启动传感器驱动与定位，核对坐标系、外参和速度指令话题，然后运行 `ros2 launch nav_core nav_core.launch.py use_sim_time:=false`。 |
 
 ## 配置与运行控制
 
