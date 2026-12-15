@@ -61,8 +61,9 @@ class GaitTest(unittest.TestCase):
         self.assertEqual(self.a.drop, 0)
         self.msg.header.stamp.nanosec = 100000000
         self.scan(np.repeat([-0.44, -0.48], 10))
-        for i in range(36):
-            self.a.references(1.1 + 0.02 * i, self.g, self.cmd, np.zeros(12))
+        for i in range(16):
+            stride, _ = self.a.references(1.1 + 0.02 * i, self.g, self.cmd, np.zeros(12))
+        self.assertAlmostEqual(stride[0], 0.45)
         self.assertEqual(self.a.drop, 1)
         self.assertEqual(self.a.level, 0)
         q = np.tile([0.0, 0.8, -1.5], 4)
@@ -145,6 +146,19 @@ class GaitTest(unittest.TestCase):
             self.a.references(4 + i * 0.02, self.g, cmd, np.zeros(12))
         v, _ = self.a.references(5, self.g, np.zeros(3), np.zeros(12))
         np.testing.assert_array_equal(v, np.zeros(3))
+
+    def test_rise_with_moving_joints_and_slow_tracking_reference(self):
+        self.scan(-0.33)
+        cmd = np.array([0.182, 0.022, 0.017])
+        for i in range(22):
+            stride, _ = self.a.references(1 + i * 0.02, self.g, cmd, np.ones(12))
+        self.assertAlmostEqual(stride[0], 0.50)
+        # Existing low-speed compensation acts on both planar components.
+        self.assertAlmostEqual(stride[1], cmd[1] * 0.21 / np.linalg.norm(cmd[:2]))
+        self.assertEqual(stride[2], cmd[2])
+        for command in ([0., 0., 0.], [0.26, 0., 0.8], [0.22, 0.3, 0.]):
+            stride, _ = self.a.references(1.5, self.g, np.array(command), np.ones(12))
+            np.testing.assert_array_equal(stride, command)
 
     def test_rise_decay(self):
         self.scan(-0.33)

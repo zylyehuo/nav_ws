@@ -111,14 +111,25 @@ class TerrainAssist:
         else:
             self.quiet_since = None
             self.restart_speed = 0.0
-        if command[0] > 0.50:
-            stride[0] += self.level * (0.50 - command[0])
+        # On a rise the policy can rock against the riser with active
+        # joints but no forward step. Maintain the climbing cadence as
+        # tracking feedback slows the reference. Leave turns and small
+        # terminal corrections alone.
+        if command[0] > 0.50 or (
+            command[0] >= 0.15 and abs(command[1]) < command[0] and abs(command[2]) < 0.35
+        ):
+            stride[0] += self.level * (0.50 - stride[0])
         # Hold through the close blind spot until the rear feet clear the edge.
         age = t - self.last_rise
         active = 0 <= age < (3.5 if gravity[0] < -0.1 else 2.8) and command[0] >= 0.0
         self.level += np.clip(float(active) - self.level, -0.05, 0.06)
         descending = 0 <= t - self.last_drop < 3.6 and command[0] > 0.05 and not active
-        self.drop += np.clip(float(descending) - self.drop, -0.03, 0.03)
+        # The second confirming scan can arrive only half a metre before
+        # the edge. Reach the extended stance within one stride (0.32 s
+        # at 50 Hz), then ease out once the rear feet have crossed.
+        self.drop += np.clip(float(descending) - self.drop, -0.03, 0.065)
+        if stride[0] > 0.45:
+            stride[0] = (1.0 - self.drop) * stride[0] + self.drop * 0.45
         # Request more front clearance on approach. Unload the correction
         # as the measured trunk pitch follows the rise.
         pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
@@ -135,7 +146,7 @@ class TerrainAssist:
         if self.drop <= 0.0 and self.level <= 0.0:
             return rest
         centre = rest.copy()
-        offset = 0.19 * self.drop * (1.0 - self.level)
+        offset = 0.22 * self.drop * (1.0 - self.level)
         centre[1::3] -= offset
         centre[2::3] += 2.0 * offset
         # Raise the shoulders before a climb without changing the fore-aft
