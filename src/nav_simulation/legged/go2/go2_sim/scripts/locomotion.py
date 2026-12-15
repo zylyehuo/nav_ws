@@ -164,6 +164,9 @@ class TerrainAssist:
         # Request more front clearance on approach. Unload the correction
         # as the measured trunk pitch follows the rise.
         pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
+        # Near 25 degrees of nose-up pitch the rear legs carry most of
+        # the load. Restore the true inclination to the balance policy.
+        pitch *= np.clip((gravity[0] + 0.43) / 0.07, 0., 1.)
         g = gravity.copy()
         g[0] = np.cos(pitch) * gravity[0] - np.sin(pitch) * gravity[2]
         g[2] = np.cos(pitch) * gravity[2] + np.sin(pitch) * gravity[0]
@@ -243,6 +246,21 @@ class TerrainAssist:
                 lift = min(1., (self.tick - since - 0.8) / 0.25)
                 target[thigh + 1] = min(target[thigh + 1], -1.85 - 0.40 * lift)
                 target[thigh] = min(target[thigh], 1.45 - 0.45 * lift)
+                # If the diagonal front leg stays folded, the planted
+                # rear foot cannot unload. Set the diagonal foot down
+                # before retrying, easing in and out over a stride.
+                if self.tick - since > 1.25:
+                    front = 4 if thigh == 7 else 1
+                    phase = (self.tick - since - 1.25) % 0.8
+                    weight = np.clip(min(phase, 0.5 - phase) / 0.16, 0., 1.)
+                    hip = front - 1
+                    target[hip] += weight * (np.clip(target[hip], -.20, .20) - target[hip])
+                    target[front + 1] += weight * max(0., -1.20 - target[front + 1])
+            # Preserve rear support when the trunk starts tipping back.
+            # A hard knee flexion here can slide both front feet downhill.
+            if self.gravity[0] < -0.36:
+                support = np.clip((-self.gravity[0] - 0.36) / 0.07, 0., 1.)
+                target[thigh + 1] = max(target[thigh + 1], -2.25 + 0.60 * support)
             # On a cross-slope the downhill hip can adduct under load.
             # Do not keep folding that supporting knee as it collapses.
             inward = 1.0 if thigh == 7 else -1.0

@@ -288,6 +288,33 @@ class GaitTest(unittest.TestCase):
             self.assertAlmostEqual(u[hip], sign * .2)
             self.assertAlmostEqual(u[hip+2], -1.85)
 
+    def test_rear_support_at_high_pitch(self):
+        self.scan(-0.33)
+        g = np.array([-.45, -.14, -.882])
+        for i in range(60):
+            _, observed = self.a.references(1 + i * .02, g, self.cmd, np.zeros(12))
+        np.testing.assert_array_equal(observed, g)
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.42, -1.35]
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertAlmostEqual(u[8], -1.65)
+        np.testing.assert_array_equal(u[9:], q[9:])
+
+    def test_diagonal_support_after_unsuccessful_lift(self):
+        self.scan(-0.33)
+        q = np.array([-.29,.58,-1.45, .43,.63,-1.81, -.09,1.58,-1.65, .03,1.35,-2.17])
+        cmd = np.array([.88, .04, -.01])
+        for i in range(80):
+            self.a.references(1 + i * .02, np.array([-.34, -.2, -.92]), cmd, np.zeros(12))
+            u = q.copy()
+            self.a.constrain(cmd, q, np.zeros(12), u)
+            if i == 60:
+                np.testing.assert_array_equal(u[:6], q[:6])
+        self.assertAlmostEqual(u[3], .2)
+        self.assertAlmostEqual(u[5], -1.2)
+        np.testing.assert_array_equal(u[:3], q[:3])
+
     def test_rise_decay(self):
         self.scan(-0.33)
         for t in range(20):
