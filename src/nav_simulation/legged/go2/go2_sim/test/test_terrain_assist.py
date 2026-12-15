@@ -167,6 +167,14 @@ class GaitTest(unittest.TestCase):
         self.a.constrain(self.cmd, q, dq, u)
         np.testing.assert_allclose(u[1::3], [.55,.55,.30,.30])
 
+    def test_predict_leading_step_while_knee_still_flexing(self):
+        self.a.drop = 1.
+        q = np.tile([0., .68, -1.53], 4)
+        dq = np.tile([0., -4.76, -12.10], 4)
+        u = np.tile([0., .335, -1.43], 4)
+        self.a.constrain(self.cmd, q, dq, u)
+        np.testing.assert_allclose(u[1::3], [.55, .55, .335, .335])
+
     def test_extension_beyond_knee_stop(self):
         self.a.drop = 1.
         q = np.tile([0., .58, -.96], 4)
@@ -396,6 +404,25 @@ class GaitTest(unittest.TestCase):
         u = q.copy()
         self.a.constrain(self.cmd, q, np.zeros(12), u)
         self.assertAlmostEqual(u[7], .75)
+
+    def test_repeated_lift_clears_braced_toe(self):
+        self.a.level = 1.
+        self.a.tick = 4.15
+        self.a.trailing_since[7] = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.49, -1.78]
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_allclose(u[7:9], [.75, -2.65])
+
+    def test_rear_foot_support_through_lateral_slip(self):
+        self.a.level = 1.
+        for side,leg in [(1,7),(-1,10)]:
+            self.a.gravity = np.array([-.45,-side*.41,-.79])
+            q = np.tile([0., 1.13, -1.80], 4)
+            u = np.tile([0., -.24, -2.66], 4)
+            self.a.constrain(self.cmd, q, np.zeros(12), u)
+            np.testing.assert_allclose(u[leg:leg+2], [1., -1.55])
 
     def test_lateral_support(self):
         self.a.level = 1.

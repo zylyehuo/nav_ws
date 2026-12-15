@@ -235,7 +235,7 @@ class TerrainAssist:
                 # On the leading pair, keep a short step from the
                 # start of forward swing. Even a moderate swing can
                 # carry the shank past the edge before knee extension.
-                if thigh < 6 and q[thigh] < .60 and dq[thigh] < 0.:
+                if thigh < 6 and dq[thigh] < 0. and q[thigh] + .04 * dq[thigh] < .60:
                     target[thigh] += self.drop * max(0., .55 - target[thigh])
                 # Near touchdown an extension request beyond the knee
                 # stop cannot counteract a forward thigh target. Limit
@@ -325,7 +325,11 @@ class TerrainAssist:
                         # A hard pull on an extended leg drives the base
                         # backwards and can unseat both front feet.
                         flex = np.clip((-q[thigh + 1] - 1.55) / .20, 0., 1.)
-                        bend = .40 * weight * (1. - flex)
+                        # A toe can remain braced against the riser
+                        # despite a bent knee. After a full failed cycle
+                        # maintain clearance through the swing itself.
+                        repeated = self.tick - since > 2.85
+                        bend = .40 * weight * (1. if repeated else 1. - flex)
                         target[thigh + 1] = min(target[thigh + 1], -2.25 - bend)
                         swing = max(swing, flex * np.clip(min(phase - .15, .58 - phase) / .12, 0., 1.))
                         goal = (1. - swing) * folded + swing * .75
@@ -357,6 +361,12 @@ class TerrainAssist:
                 else:
                     target[thigh] = min(target[thigh], 1.)
                     target[thigh + 1] = min(target[thigh + 1], -2.)
+            # Keep the low-side hind foot under load through a
+            # lateral slip. Flexion alone cannot arrest the fall if
+            # the thigh swings abruptly forward beneath the base.
+            if -side * self.gravity[1] > .25:
+                target[thigh] = max(target[thigh], min(1., q[thigh]))
+                target[thigh + 1] = max(target[thigh + 1], -1.55)
             # On a cross-slope the downhill hip can adduct under load.
             # Do not keep folding that supporting knee as it collapses.
             if side * q[thigh - 1] > 0.30:
