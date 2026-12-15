@@ -48,4 +48,9 @@ ament_target_dependencies(sensors rclcpp sensor_msgs)
 
 install(TARGETS sensors DESTINATION lib/${PROJECT_NAME})
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(terrain_assist test/test_terrain_assist.py)
+endif()
+
 ament_package()

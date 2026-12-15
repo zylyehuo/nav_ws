@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Yiliang Zhou. Apache-2.0.
 """Go2 locomotion inference with the pinned rl_sar observation/action contract.
-Inputs are body IMU and measured joints; no map, trajectory, or world pose.
+The optional terrain adapter also uses forward lidar returns. Neither mode
+uses a map, planned trajectory, or world pose.
 """
 from pathlib import Path
 import numpy as np
@@ -10,10 +11,170 @@ import yaml
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import JointState, Imu
+from sensor_msgs.msg import JointState, Imu, PointCloud2
 from geometry_msgs.msg import Twist
 from std_msgs.msg import String
 from ament_index_python.packages import get_package_share_directory
+
+
+class TerrainAssist:
+    """Adapt the policy's pitch reference and joint targets on detected rises.
+
+    Input is in the Go2 simulator lidar frame, 15 cm above the trunk. This
+    adapter never publishes IMU, odometry, or velocity commands.
+    """
+
+    def __init__(self, node):
+        self.reset()
+        self.subscription = node.create_subscription(
+            PointCloud2, "utlidar/cloud", self.scan, qos_profile_sensor_data
+        )
+
+    def reset(self):
+        self.gravity = None
+        self.last_rise = -float("inf")
+        self.last_drop = -float("inf")
+        self.drop_candidate = -float("inf")
+        self.drop = 0.0
+        self.quiet_since = None
+        self.restart_speed = 0.0
+        self.level = 0.0
+
+    def scan(self, msg):
+        if self.gravity is None or msg.header.frame_id != "utlidar_lidar":
+            return
+        # sensors.cpp publishes contiguous float32 XYZ at the start of each point.
+        if (
+            msg.is_bigendian
+            or msg.point_step != 32
+            or msg.row_step != 32 * msg.width
+            or len(msg.data) != msg.row_step * msg.height
+            or [(f.name, f.offset, f.datatype, f.count) for f in msg.fields[:3]]
+            != [("x", 0, 7, 1), ("y", 4, 7, 1), ("z", 8, 7, 1)]
+        ):
+            return
+        points = np.frombuffer(msg.data, dtype="<f4").reshape(-1, 8)
+        box = points[(points[:, 0] > 0.34) & (points[:, 0] < 1.1) & (abs(points[:, 1]) < 0.65), :3]
+        g = self.gravity
+        height = -box[:, 0] * g[0] - box[:, 1] * g[1] - (box[:, 2] + 0.15) * g[2]
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        raised = box[(abs(box[:, 1]) < 0.45) & (height > -0.245) & (height < -0.045)]
+        # Require a patch across the walking corridor, not an isolated return.
+        if (len(raised) > 10 and raised[:, 1].min() < -0.12 and raised[:, 1].max() > 0.12
+                and np.ptp(raised[:, 0]) > 0.12):
+            self.last_rise = stamp
+            self.drop_candidate = self.last_drop = -float("inf")
+            return
+        # The trunk occludes some downward beams in the centre. Check the
+        # two sides independently so oblique edges don't average away.
+        support = (height > -0.46) & (height < -0.245)
+        for side in (-1, 1):
+            mask = support & (side * box[:, 1] > 0)
+            x, z = box[mask, 0], height[mask]
+            previous = None
+            for centre in (0.45, 0.57, 0.69, 0.81, 0.93, 1.05):
+                samples = z[abs(x - centre) < 0.06]
+                if len(samples) < 10:
+                    continue
+                current = np.median(samples)
+                if previous is not None and previous - current > 0.027:
+                    # A single lateral return while turning can come from
+                    # an adjacent tread. Wait for a second, distinct scan.
+                    if 0.0 < stamp - self.drop_candidate < 0.25:
+                        self.last_drop = stamp
+                    self.drop_candidate = stamp
+                    return
+                previous = current
+        self.drop_candidate = -float("inf")
+
+    def references(self, t, gravity, command, dq):
+        self.gravity = gravity
+        stride = command.copy()
+        speed = np.linalg.norm(command[:2])
+        # Keep terminal position corrections above the policy's walking
+        # dead zone. Preserve the direction and explicit stop commands.
+        if 0.07 < speed < 0.21 and abs(command[2]) < 0.35:
+            stride[:2] *= 0.21 / speed
+        # The policy can settle into static balance on a step even with
+        # a forward command. Ramp up the walking request only after measured
+        # joint motion has ceased, and release it as soon as stepping resumes.
+        if command[0] > 0.07 and speed < 0.62 and abs(command[2]) < 0.35:
+            if np.max(np.abs(dq)) < 0.5:
+                if self.quiet_since is None:
+                    self.quiet_since = t
+            else:
+                self.quiet_since = None
+            quiet = self.quiet_since is not None and t - self.quiet_since > 0.25
+            self.restart_speed = np.clip(self.restart_speed + (0.02 if quiet else -0.01), 0, 0.55)
+            if self.restart_speed > 0.0:
+                stride[:2] *= min(0.62, max(speed, 0.21) + self.restart_speed) / max(speed, 0.21)
+        else:
+            self.quiet_since = None
+            self.restart_speed = 0.0
+        if command[0] > 0.50:
+            stride[0] += self.level * (0.50 - command[0])
+        # Hold through the close blind spot until the rear feet clear the edge.
+        age = t - self.last_rise
+        active = 0 <= age < (3.5 if gravity[0] < -0.1 else 2.8) and command[0] >= 0.0
+        self.level += np.clip(float(active) - self.level, -0.05, 0.06)
+        descending = 0 <= t - self.last_drop < 3.6 and command[0] > 0.05 and not active
+        self.drop += np.clip(float(descending) - self.drop, -0.03, 0.03)
+        # Request more front clearance on approach. Unload the correction
+        # as the measured trunk pitch follows the rise.
+        pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
+        g = gravity.copy()
+        g[0] = np.cos(pitch) * gravity[0] - np.sin(pitch) * gravity[2]
+        g[2] = np.cos(pitch) * gravity[2] + np.sin(pitch) * gravity[0]
+        return stride, g
+
+    def stance(self, rest):
+        # A longer leg reduces the angle of the shank on a down-step.
+        # Equal link lengths make thigh + knee / 2 the hip-to-foot angle.
+        # Shift the observation and target origins together, so the policy
+        # tracks the same swing and stance motion around the new posture.
+        if self.drop <= 0.0 and self.level <= 0.0:
+            return rest
+        centre = rest.copy()
+        offset = 0.19 * self.drop * (1.0 - self.level)
+        centre[1::3] -= offset
+        centre[2::3] += 2.0 * offset
+        # Raise the shoulders before a climb without changing the fore-aft
+        # angle of either front leg.
+        front = 0.10 * self.level
+        centre[1:6:3] -= front
+        centre[2:6:3] += 2.0 * front
+        return centre
+
+    def constrain(self, command, q, dq, target):
+        if self.level <= 0.1 or command[0] <= 0.05:
+            return
+        # robot_lab order is FR, FL, RR, RL. Look ahead two policy ticks
+        # to brake a swinging front thigh before the shank strikes a lip.
+        # Once pitched up, preserve the policy's balance corrections.
+        approaching = self.gravity[0] > -0.08
+        for thigh in (1, 4):
+            knee = thigh + 1
+            # Increase clearance at toe-off without shortening a supporting
+            # leg. Keep the hip from splaying when a foot catches a riser.
+            if -2.1 < q[knee] < -1.45 and dq[knee] < -2.0 and target[knee] < -1.8:
+                target[knee] -= 0.24 * self.level
+                target[thigh] += 0.10 * self.level
+            target[thigh - 1] = np.clip(target[thigh - 1], -0.55, 0.55)
+            # Once the foot is lifted, further rearward rotation folds
+            # it under the trunk instead of clearing the edge.
+            if q[knee] < -2.0 and q[thigh] > 1.1 and dq[thigh] > 0.0:
+                target[thigh] = min(target[thigh], 1.10)
+            if q[thigh] + 0.04 * dq[thigh] < 0.35 and q[thigh + 1] < -1.5:
+                target[thigh] = max(target[thigh], 0.55)
+        # With equal link lengths thigh + knee/2 is the hip-to-foot angle.
+        # Flex a trailing, nearly extended hind leg to lift it over a riser.
+        for thigh in (7, 10):
+            # The opposite leg can swing far behind the hip if a front
+            # foot catches. Keep its next support point under the body.
+            if approaching and q[thigh] + 0.04 * dq[thigh] > 1.45:
+                target[thigh] = min(target[thigh], 1.35)
+            if q[thigh] + 0.5 * q[thigh + 1] > 0.50 and q[thigh + 1] > -1.38:
+                target[thigh + 1] = min(target[thigh + 1], -1.85)
 
 
 class Locomotion(Node):
@@ -34,6 +195,12 @@ class Locomotion(Node):
         self.scale = np.array(self.cfg["action_scale"], dtype=np.float32)
         self.action = np.zeros(12, dtype=np.float32)
         self.history = np.zeros((6, 45), dtype=np.float32)
+        self.assist = None
+        if self.declare_parameter("terrain_assist", False).value:
+            if policy_name != "robot_lab" or self.names != sdk_names:
+                raise ValueError("Terrain assist requires the robot_lab Go2 joint order")
+            self.assist = TerrainAssist(self)
+            self.get_logger().info("Terrain assist enabled using forward lidar")
         self.imu_msg = None
         self.command = np.zeros(3, dtype=np.float32)
         self.last_command = -1.0
@@ -67,6 +234,8 @@ class Locomotion(Node):
             return
         t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
         if t < self.last_step:
+            if self.assist:
+                self.assist.reset()
             self.start = None
             self.policy_active = False
             self.idle_since = None
@@ -104,11 +273,15 @@ class Locomotion(Node):
         command = (
             self.command if 0 <= now - self.last_command < 0.3 else np.zeros(3, dtype=np.float32)
         )
+        policy_command = command
+        if self.assist:
+            policy_command, gravity = self.assist.references(t, gravity, command, dq)
+        centre = self.assist.stance(self.rest) if self.assist else self.rest
         terms = {
-            "commands": command * np.array(self.cfg["commands_scale"]),
+            "commands": policy_command * np.array(self.cfg["commands_scale"]),
             "ang_vel": omega * self.cfg["ang_vel_scale"],
             "gravity_vec": gravity,
-            "dof_pos": (q - self.rest) * self.cfg["dof_pos_scale"],
+            "dof_pos": (q - centre) * self.cfg["dof_pos_scale"],
             "dof_vel": dq * self.cfg["dof_vel_scale"],
             "actions": self.action,
         }
@@ -161,7 +334,9 @@ class Locomotion(Node):
                 self.get_logger().error("Non-finite policy action")
                 return
             self.action = np.clip(self.action, -100, 100)
-            target = self.rest + self.action * self.scale
+            target = centre + self.action * self.scale
+            if self.assist:
+                self.assist.constrain(command, q, dq, target)
         out = JointState()
         out.header = m.header
         out.name = self.names

@@ -78,8 +78,15 @@ def setup(context):
                 package="go2_sim",
                 executable="locomotion.py",
                 output="screen",
-                parameters=[{"use_sim_time": True, "policy": policy_name}],
-                remappings=[("/cmd_vel", LaunchConfiguration("cmd_vel_topic"))],
+                parameters=[{
+                    "use_sim_time": True,
+                    "policy": policy_name,
+                    "terrain_assist": LaunchConfiguration("terrain_assist").perform(context) == "true",
+                }],
+                remappings=[
+                    ("/cmd_vel", LaunchConfiguration("cmd_vel_topic")),
+                    ("/utlidar/cloud", LaunchConfiguration("raw_cloud_topic")),
+                ],
             )
         )
     return nodes + [
@@ -174,6 +181,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "locomotion", default_value="robot_lab", choices=["planar", "robot_lab"]
             ),
+            DeclareLaunchArgument("terrain_assist", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("cmd_vel_topic", default_value="/cmd_vel"),
             DeclareLaunchArgument("robot_description_topic", default_value="/robot_description"),
             DeclareLaunchArgument("lidar_rate", default_value="10.0"),

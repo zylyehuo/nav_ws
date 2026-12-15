@@ -4,8 +4,8 @@
 <sdf version="1.8">
   <world name="default">
     <physics name="default_physics" type="ignored">
-      <!-- 400 Hz physics; exact multiples of 200 Hz IMU and 50 Hz policy. -->
-      <max_step_size>0.0025</max_step_size>
+      <!-- Match the obstacle worlds at 1 kHz to resolve short leg contacts. -->
+      <max_step_size>0.001</max_step_size>
       <real_time_factor>1</real_time_factor>
     </physics>
     <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics" />

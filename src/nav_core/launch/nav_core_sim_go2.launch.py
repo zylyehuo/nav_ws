@@ -72,6 +72,7 @@ def spawn_go2(value):
             key: value(key)
             for key in [
                 'locomotion',
+                'terrain_assist',
                 'world_name',
                 'x',
                 'y',
@@ -190,6 +191,10 @@ def generate_launch_description():
             DeclareLaunchArgument('imu_rate', default_value='200.0'),
             DeclareLaunchArgument(
                 'locomotion', default_value='robot_lab', choices=['robot_lab', 'planar']
+            ),
+            DeclareLaunchArgument(
+                'terrain_assist', default_value='false', choices=['true', 'false'],
+                description='Use forward lidar to adapt the Go2 walking policy on uneven ground.',
             ),
             DeclareLaunchArgument('body_height', default_value='0.3'),
             DeclareLaunchArgument('mode', default_value='nav'),

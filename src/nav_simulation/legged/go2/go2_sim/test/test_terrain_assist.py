@@ -1,0 +1,170 @@
+"""Exercise the gait adapter with synthetic lidar and measured joint states."""
+import importlib.util
+import unittest
+from pathlib import Path
+import numpy as np
+from sensor_msgs.msg import PointCloud2, PointField
+
+file = Path(__file__).resolve().parents[1] / "scripts/locomotion.py"
+spec = importlib.util.spec_from_file_location("go2_locomotion", file)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+class GaitTest(unittest.TestCase):
+    def create_subscription(self, *args):
+        self.assertEqual(args[1], "utlidar/cloud")
+        return args
+
+    def setUp(self):
+        self.a = mod.TerrainAssist(self)
+        self.g = np.array([0, 0, -1], dtype=np.float32)
+        self.cmd = np.array([1.5, 0.1, 0.2], dtype=np.float32)
+        self.a.references(1.0, self.g, self.cmd, np.zeros(12))
+        self.msg = PointCloud2(width=20, height=1, point_step=32, row_step=640)
+        self.msg.header.frame_id = "utlidar_lidar"
+        self.msg.header.stamp.sec = 1
+        self.msg.fields = [
+            PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate("xyz")
+        ]
+        self.p = np.zeros((20, 8), dtype="<f4")
+        self.p[:, 0] = np.tile(np.linspace(0.50, 0.90, 5), 4)
+        self.p[:, 1] = np.repeat(np.linspace(-0.2, 0.2, 4), 5)
+
+    def scan(self, z):
+        self.p[:, 2] = z
+        self.msg.data = self.p.tobytes()
+        self.a.scan(self.msg)
+
+    def test_ignored(self):
+        self.scan(-0.48)
+        self.scan(np.nan)
+        self.msg.fields[1].offset = 12
+        self.scan(-0.33)
+        self.msg.fields[1].offset = 4
+        self.msg.header.frame_id = "world"
+        self.scan(-0.33)
+        self.msg.header.frame_id = "utlidar_lidar"
+        self.p[:, 1] = 0.1
+        self.scan(-0.33)
+        v, g = self.a.references(1.1, self.g, self.cmd, np.zeros(12))
+        self.assertEqual(self.a.level, 0)
+        np.testing.assert_array_equal(self.cmd, v)
+        np.testing.assert_array_equal(self.g, g)
+
+    def test_descending_edge(self):
+        self.p[:10, 0] = 0.57
+        self.p[10:, 0] = 0.81
+        self.p[:, 1] = 0.44
+        self.scan(np.repeat([-0.44, -0.48], 10))
+        self.a.references(1.01, self.g, self.cmd, np.zeros(12))
+        self.assertEqual(self.a.drop, 0)
+        self.msg.header.stamp.nanosec = 100000000
+        self.scan(np.repeat([-0.44, -0.48], 10))
+        for i in range(36):
+            self.a.references(1.1 + 0.02 * i, self.g, self.cmd, np.zeros(12))
+        self.assertEqual(self.a.drop, 1)
+        self.assertEqual(self.a.level, 0)
+        q = np.tile([0.0, 0.8, -1.5], 4)
+        u = self.a.stance(q)
+        np.testing.assert_array_equal(q[::3], u[::3])
+        self.assertTrue(np.all((u - q)[2::3] > 0.0))
+        np.testing.assert_allclose(q[1::3] + q[2::3] / 2, u[1::3] + u[2::3] / 2)
+        self.a.reset()
+        np.testing.assert_array_equal(self.a.stance(q), q)
+
+    def test_early_landing(self):
+        self.a.drop = 1.0
+        q = np.tile([0.0, 0.8, -1.5], 4)
+        q[1:3] = [0.63, -1.85]
+        q[7:9] = [0.85, -1.78]
+        u = self.a.stance(q)
+        self.assertGreater(u[1] + u[2], q[1] + q[2])
+        self.assertGreater(u[7] + u[8], q[7] + q[8])
+
+    def test_shoulder_support(self):
+        self.a.level = 1.
+        q = np.tile([0.0, 0.8, -1.5], 4)
+        u = self.a.stance(q)
+        self.assertTrue(np.all(u[2:6:3] > q[2:6:3]))
+        np.testing.assert_allclose(q[1::3]+q[2::3]/2, u[1::3]+u[2::3]/2)
+        np.testing.assert_array_equal(u[6:], q[6:])
+
+    def test_folded_front_leg(self):
+        self.a.level = 1.0
+        q = np.tile([0.0, 0.8, -1.5], 4)
+        q[3:6] = [0.2, 1.27, -2.15]
+        dq = np.zeros(12)
+        dq[4] = 5.0
+        u = q.copy()
+        u[3:6] = [1.42, 2.62, -4.70]
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertLess(u[4], q[4])
+        self.assertLessEqual(abs(u[3]), 0.55)
+        np.testing.assert_array_equal(u[6:], q[6:])
+
+    def test_front_toe_off_and_opposite_leg(self):
+        q = np.tile([0.0, 0.8, -1.5], 4)
+        dq = np.zeros(12)
+        self.a.level = 1.0
+        q[4:6] = [0.87, -1.57]
+        dq[5] = -6.21
+        q[7], dq[7] = 1.23, 12.0
+        u = q.copy()
+        u[5], u[7] = -1.93, 2.09
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertAlmostEqual(u[5], -2.17)
+        self.assertLess(u[7], 1.45)
+        self.a.gravity = np.array([-0.25, 0., -0.968])
+        u[5], u[7] = -1.93, 2.09
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertAlmostEqual(u[5], -2.17)
+        self.assertAlmostEqual(u[7], 2.09)
+        np.testing.assert_array_equal(u[:3], q[:3])
+
+    def test_stop_and_turn(self):
+        for v in ([0, 0, 0], [0, 0, 1], [0.02, 0.01, 0], [0.1, 0.04, -0.8]):
+            cmd = np.array(v, dtype=np.float32)
+            out, _ = self.a.references(1.0, self.g, cmd, np.zeros(12))
+            np.testing.assert_array_equal(cmd, out)
+        cmd = np.array([0.09, -0.09, 0])
+        out, _ = self.a.references(1.0, self.g, cmd, np.zeros(12))
+        self.assertGreater(np.linalg.norm(out), 0.2)
+        self.assertAlmostEqual(out[0], -out[1])
+
+    def test_no_step_and_stop(self):
+        cmd = np.array([0.2533, 0.0279, -0.0112])
+        for i in range(36):
+            v, _ = self.a.references(1 + i * 0.02, self.g, cmd, np.zeros(12))
+        self.assertGreater(v[0], 0.50)
+        self.assertLessEqual(np.linalg.norm(v[:2]), 0.62001)
+        for i in range(60):
+            v, _ = self.a.references(2 + i * 0.02, self.g, cmd, np.ones(12))
+        np.testing.assert_array_equal(v, cmd)
+        for i in range(36):
+            self.a.references(4 + i * 0.02, self.g, cmd, np.zeros(12))
+        v, _ = self.a.references(5, self.g, np.zeros(3), np.zeros(12))
+        np.testing.assert_array_equal(v, np.zeros(3))
+
+    def test_rise_decay(self):
+        self.scan(-0.33)
+        for t in range(20):
+            v, g = self.a.references(1.1 + t * 0.02, self.g, self.cmd, np.zeros(12))
+        self.assertAlmostEqual(self.a.level, 1.0)
+        self.assertGreater(g[0], 0)
+        self.assertAlmostEqual(np.linalg.norm(g), 1.0)
+        self.assertLess(v[0], self.cmd[0])
+        np.testing.assert_array_equal(v[1:], self.cmd[1:])
+        self.assertEqual(self.cmd[0], 1.5)
+        self.assertEqual(self.g[0], 0.0)
+        for t in range(22):
+            v, g = self.a.references(4 + t * 0.02, self.g, self.cmd, np.zeros(12))
+        self.assertEqual(self.a.level, 0.0)
+        np.testing.assert_array_equal(self.cmd, v)
+        np.testing.assert_array_equal(self.g, g)
+        self.a.reset()
+        self.assertIsNone(self.a.gravity)
+
+
+if __name__ == "__main__":
+    unittest.main()
