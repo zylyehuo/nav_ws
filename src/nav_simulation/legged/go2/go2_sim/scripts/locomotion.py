@@ -209,10 +209,12 @@ class TerrainAssist:
                 extending = dq[knee] > 0.5 and q[knee] + 0.06 * dq[knee] > -1.15
                 # Keep the shank nearly vertical while passing the lip,
                 # including the brief re-flexion on a loaded foot.
-                extended = q[knee] > -1.05
+                # At low speed the policy may request extension one
+                # tick before the measured knee starts to straighten.
+                extended = q[knee] > -1.05 or (q[knee] > -1.20 and target[knee] > -1.05)
                 fast_swing = dq[thigh] < -5. and dq[knee] > 0.5 and q[knee] > -1.65
                 if ((extending or extended or fast_swing)
-                        and q[thigh] + 0.04 * min(0., dq[thigh]) < 0.50):
+                        and q[thigh] + 0.04 * min(0., dq[thigh]) < 0.56):
                     brake = 0.60 + 0.15 * np.clip((q[knee] + 1.40) / 0.30, 0., 1.)
                     target[thigh] += self.drop * max(0.0, brake - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
@@ -304,6 +306,16 @@ class TerrainAssist:
             if side * q[thigh - 1] > 0.30:
                 target[thigh - 1] = side * min(0.20, side * target[thigh - 1])
                 target[thigh + 1] = max(target[thigh + 1], -1.85)
+
+        # During a failed toe-off the policy can keep driving a fully
+        # splayed leg past the knee limit even after the thigh brake.
+        # Restore support once the measured leg is already folded.
+        for thigh in (1, 4):
+            knee = thigh + 1
+            if (abs(target[thigh - 1]) >= 0.55 and target[knee] < -2.72
+                    and q[knee] < -2.10 and q[thigh] > 1.10):
+                target[knee] = -1.65
+                target[thigh] = min(target[thigh], 0.90)
 
 
 class Locomotion(Node):

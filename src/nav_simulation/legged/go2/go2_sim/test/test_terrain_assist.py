@@ -147,6 +147,18 @@ class GaitTest(unittest.TestCase):
         np.testing.assert_array_equal(v, np.zeros(3))
         self.assertEqual(self.a.drop, 0.)
 
+    def test_landing_command_precedes_measured_extension(self):
+        self.a.drop = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[4:6] = [.59, -1.14]
+        dq = np.zeros(12)
+        dq[4:6] = [-3.51, -1.72]
+        u = q.copy()
+        u[4:6] = [.39, -.95]
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertGreaterEqual(u[4], .72)
+        self.assertAlmostEqual(u[5], -.95)
+
     def test_early_landing(self):
         self.a.drop = 1.0
         q = np.tile([0.0, 0.8, -1.5], 4)
@@ -173,6 +185,7 @@ class GaitTest(unittest.TestCase):
         u = q.copy()
         u[3:6] = [1.42, 2.62, -4.70]
         self.a.constrain(self.cmd, q, dq, u)
+        self.assertAlmostEqual(u[5], -1.65)
         self.assertLess(u[4], q[4])
         self.assertLessEqual(abs(u[3]), 0.55)
         np.testing.assert_array_equal(u[6:], q[6:])
