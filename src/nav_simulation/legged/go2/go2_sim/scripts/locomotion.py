@@ -32,6 +32,7 @@ class TerrainAssist:
 
     def reset(self):
         self.gravity = None
+        self.travel_angle = 0.0
         self.last_rise = -float("inf")
         self.last_drop = -float("inf")
         self.drop_candidate = -float("inf")
@@ -40,6 +41,7 @@ class TerrainAssist:
         self.restart_speed = 0.0
         self.level = 0.0
         self.stance_since = None
+        self.unload = 0.0
 
     def scan(self, msg):
         if self.gravity is None or msg.header.frame_id != "utlidar_lidar":
@@ -59,10 +61,17 @@ class TerrainAssist:
         g = self.gravity
         height = -box[:, 0] * g[0] - box[:, 1] * g[1] - (box[:, 2] + 0.15) * g[2]
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        raised = box[(abs(box[:, 1]) < 0.45) & (height > -0.245) & (height < -0.045)]
-        # Require a patch across the walking corridor, not an isolated return.
-        if (len(raised) > 10 and raised[:, 1].min() < -0.12 and raised[:, 1].max() > 0.12
-                and np.ptp(raised[:, 0]) > 0.12):
+        raised = box[(height > -0.245) & (height < -0.045)]
+        # During a turn the leading front foot can reach the next step
+        # before the trunk faces it. Also check the direction of travel.
+        def spans_path(angle):
+            x, y = raised[:, 0], raised[:, 1]
+            lateral = y * np.cos(angle) - x * np.sin(angle)
+            mask = abs(lateral) < 0.45
+            return (np.count_nonzero(mask) > 10 and lateral[mask].min() < -0.12
+                    and lateral[mask].max() > 0.12 and np.ptp(x[mask]) > 0.12)
+
+        if spans_path(0.0) or (abs(self.travel_angle) > 0.1 and spans_path(self.travel_angle)):
             self.last_rise = stamp
             self.drop_candidate = self.last_drop = -float("inf")
             return
@@ -90,6 +99,8 @@ class TerrainAssist:
 
     def references(self, t, gravity, command, dq):
         self.gravity = gravity
+        self.travel_angle = (np.clip(np.arctan2(command[1], command[0]), -0.5, 0.5)
+                             if command[0] > 0.15 else 0.0)
         stride = command.copy()
         speed = np.linalg.norm(command[:2])
         # Keep terminal position corrections above the policy's walking
@@ -140,8 +151,12 @@ class TerrainAssist:
                 self.stance_since = t
             extra = np.clip(t - self.stance_since - 0.5, 0.0, 0.30)
             stride[0] = min(command[0], stride[0] + extra)
+            # If the speed ramp did not restart a step, progressively
+            # unload a trailing hind foot until the joints move again.
+            self.unload = np.clip((t - self.stance_since - 0.8) / 0.2, 0.0, 1.0)
         else:
             self.stance_since = None
+            self.unload = 0.0
         # Request more front clearance on approach. Unload the correction
         # as the measured trunk pitch follows the rise.
         pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
@@ -158,7 +173,7 @@ class TerrainAssist:
         if self.drop <= 0.0 and self.level <= 0.0:
             return rest
         centre = rest.copy()
-        offset = 0.22 * self.drop * (1.0 - self.level)
+        offset = 0.30 * self.drop * (1.0 - self.level)
         centre[1::3] -= offset
         centre[2::3] += 2.0 * offset
         # Raise the shoulders before a climb without changing the fore-aft
@@ -169,6 +184,16 @@ class TerrainAssist:
         return centre
 
     def constrain(self, command, q, dq, target):
+        # An extending leg can reach past a downward lip with the foot
+        # clear but the backward-sloping shank still above the edge.
+        # Brake forward thigh swing before touchdown, leaving the policy
+        # in control of the knee and of legs already bearing weight.
+        if self.drop > 0.1 and self.level <= 0.1 and command[0] > 0.05:
+            for thigh in (1, 4, 7, 10):
+                knee = thigh + 1
+                if (dq[knee] > 0.5 and q[knee] + 0.04 * dq[knee] > -1.15
+                        and q[thigh] + 0.04 * dq[thigh] < 0.50):
+                    target[thigh] += self.drop * max(0.0, 0.60 - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
             return
         # robot_lab order is FR, FL, RR, RL. Look ahead two policy ticks
@@ -197,7 +222,7 @@ class TerrainAssist:
             if approaching and q[thigh] + 0.04 * dq[thigh] > 1.45:
                 target[thigh] = min(target[thigh], 1.35)
             if q[thigh] + 0.5 * q[thigh + 1] > 0.50 and q[thigh + 1] > -1.38:
-                target[thigh + 1] = min(target[thigh + 1], -1.85)
+                target[thigh + 1] = min(target[thigh + 1], -1.85 - 0.40 * self.unload)
 
 
 class Locomotion(Node):

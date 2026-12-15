@@ -52,6 +52,16 @@ class GaitTest(unittest.TestCase):
         np.testing.assert_array_equal(self.cmd, v)
         np.testing.assert_array_equal(self.g, g)
 
+    def test_turn_into_rise(self):
+        self.p[:, 1] += 0.22
+        self.scan(-0.33)
+        self.assertLess(self.a.last_rise, 0.)
+        self.a.references(1.0, self.g, np.array([0.62, 0.20, 0.74]), np.zeros(12))
+        self.scan(-0.33)
+        self.assertEqual(self.a.last_rise, 1.)
+        self.a.reset()
+        self.assertEqual(self.a.travel_angle, 0.)
+
     def test_descending_edge(self):
         self.p[:10, 0] = 0.57
         self.p[10:, 0] = 0.81
@@ -73,6 +83,31 @@ class GaitTest(unittest.TestCase):
         np.testing.assert_allclose(q[1::3] + q[2::3] / 2, u[1::3] + u[2::3] / 2)
         self.a.reset()
         np.testing.assert_array_equal(self.a.stance(q), q)
+
+    def test_front_and_rear_support_on_descent(self):
+        self.a.drop = 1.0
+        q = np.tile([0.0, 0.8, -1.5], 4)
+        u = self.a.stance(q)
+        np.testing.assert_allclose(u[1::3] + u[2::3] / 2, q[1::3] + q[2::3] / 2)
+        np.testing.assert_allclose(u[2::3], [-0.90, -0.90, -0.90, -0.90])
+        self.a.level = 1.
+        np.testing.assert_allclose(self.a.stance(q)[2::3], [-1.30, -1.30, -1.50, -1.50])
+
+    def test_down_step_swing_braking(self):
+        self.a.drop = 1.
+        q = np.tile([0., 0.8, -1.5], 4)
+        q[4:6] = [0.35, -1.09]
+        dq = np.zeros(12)
+        dq[4:6] = [-1.86, 5.72]
+        u = q.copy()
+        u[4:6] = [0.38, -0.91]
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertAlmostEqual(u[4], 0.6)
+        self.assertAlmostEqual(u[5], -0.91)
+        np.testing.assert_array_equal(u[6:], q[6:])
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_array_equal(u, q)
 
     def test_early_landing(self):
         self.a.drop = 1.0
@@ -175,6 +210,23 @@ class GaitTest(unittest.TestCase):
         self.assertIsNone(self.a.stance_since)
         stride, _ = self.a.references(2.14, self.g, np.zeros(3), np.zeros(12))
         np.testing.assert_array_equal(stride, np.zeros(3))
+
+    def test_unload_extended_hind_leg_only_in_persistent_stance(self):
+        self.scan(-0.33)
+        cmd = np.array([0.92, -0.027, 0.002])
+        q = np.array([-.20,.63,-1.31, .49,.62,-1.84, -.12,1.46,-1.31, .06,1.33,-2.07])
+        for i in range(60):
+            self.a.references(1 + i * 0.02, self.g, cmd, np.zeros(12))
+            u = q.copy()
+            self.a.constrain(cmd, q, np.zeros(12), u)
+            if i == 35:
+                self.assertAlmostEqual(u[8], -1.85)
+        self.assertAlmostEqual(u[8], -2.25)
+        self.assertEqual(u[11], q[11])
+        self.a.references(2.2, self.g, cmd, np.ones(12))
+        self.assertEqual(self.a.unload, 0)
+        self.a.reset()
+        self.assertEqual(self.a.unload, 0)
 
     def test_rise_decay(self):
         self.scan(-0.33)
