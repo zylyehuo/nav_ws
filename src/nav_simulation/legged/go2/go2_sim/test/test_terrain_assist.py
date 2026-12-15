@@ -160,6 +160,22 @@ class GaitTest(unittest.TestCase):
             stride, _ = self.a.references(1.5, self.g, np.array(command), np.ones(12))
             np.testing.assert_array_equal(stride, command)
 
+    def test_climbing_from_static_stance_with_large_request(self):
+        self.scan(-0.33)
+        cmd = np.array([0.87, -0.018, -0.035])
+        for i in range(55):
+            stride, _ = self.a.references(1 + i * 0.02, self.g, cmd, np.zeros(12))
+            self.assertLessEqual(stride[0], cmd[0])
+            if i == 22:
+                self.assertAlmostEqual(stride[0], 0.50)
+        self.assertAlmostEqual(stride[0], 0.80)
+        np.testing.assert_array_equal(stride[1:], cmd[1:])
+        stride, _ = self.a.references(2.12, self.g, cmd, np.ones(12))
+        self.assertAlmostEqual(stride[0], 0.50)
+        self.assertIsNone(self.a.stance_since)
+        stride, _ = self.a.references(2.14, self.g, np.zeros(3), np.zeros(12))
+        np.testing.assert_array_equal(stride, np.zeros(3))
+
     def test_rise_decay(self):
         self.scan(-0.33)
         for t in range(20):

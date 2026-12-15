@@ -39,6 +39,7 @@ class TerrainAssist:
         self.quiet_since = None
         self.restart_speed = 0.0
         self.level = 0.0
+        self.stance_since = None
 
     def scan(self, msg):
         if self.gravity is None or msg.header.frame_id != "utlidar_lidar":
@@ -130,6 +131,17 @@ class TerrainAssist:
         self.drop += np.clip(float(descending) - self.drop, -0.03, 0.065)
         if stride[0] > 0.45:
             stride[0] = (1.0 - self.drop) * stride[0] + self.drop * 0.45
+        # A large request can still become a static stance after the
+        # terrain speed cap. Release that cap gradually while all joints
+        # remain quiet. Never exceed the requested speed or override a stop.
+        if (command[0] > stride[0] and command[0] > 0.5 and abs(command[2]) < 0.35
+                and np.max(np.abs(dq)) < 0.5):
+            if self.stance_since is None or t < self.stance_since:
+                self.stance_since = t
+            extra = np.clip(t - self.stance_since - 0.5, 0.0, 0.30)
+            stride[0] = min(command[0], stride[0] + extra)
+        else:
+            self.stance_since = None
         # Request more front clearance on approach. Unload the correction
         # as the measured trunk pitch follows the rise.
         pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
