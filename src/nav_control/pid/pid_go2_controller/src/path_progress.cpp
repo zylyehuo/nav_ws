@@ -25,9 +25,19 @@ void ClosedLoopController::preparePathSpeeds() {
         path_speeds_[i] = 0.0;
       continue;
     }
+    // Explicit body yaw does not smooth an instantaneous change in
+    // travel direction. The velocity slew limiter needs time to remove
+    // the difference v * (incoming - outgoing). Reserve half the finish
+    // tolerance for that transient: |delta v|^2 / (2 a) <= tolerance / 2.
+    if (use_path_orientation_ && finish_dist_ > 0.0 && acceleration > 0.0) {
+      const double delta = (a.normalized() - b.normalized()).norm();
+      if (delta > 1e-9)
+        path_speeds_[i] =
+            std::min(path_speeds_[i], std::sqrt(acceleration * finish_dist_) / delta);
+    }
     const double curvature = 2.0 * std::abs(a.x() * b.y() - a.y() * b.x()) / denominator;
     if (curvature > 1e-9) {
-      path_speeds_[i] = std::min(max_vx_, std::sqrt(acceleration / curvature));
+      path_speeds_[i] = std::min(path_speeds_[i], std::sqrt(acceleration / curvature));
       // Tangent-following requires yaw_rate = speed * curvature.
       // Explicit body-orientation paths can crab and have a separate yaw profile.
       if (!use_path_orientation_)
@@ -65,8 +75,11 @@ void ClosedLoopController::preparePathSpeeds() {
     }
   }
   // Starting acceleration is enforced by the command slew limiter.
-  path_speeds_.front() =
-      std::min(path_segment_limits_.front(), count > 2 ? path_speeds_[1] : max_vx_);
+  // An explicit heading already constrains the first edge in body
+  // coordinates. Apply the next corner limit at the corner itself;
+  // the backward pass handles braking over the intervening distance.
+  path_speeds_.front() = use_path_orientation_ ? path_segment_limits_.front()
+      : std::min(path_segment_limits_.front(), count > 2 ? path_speeds_[1] : max_vx_);
   path_speeds_.back() = 0.0;
   for (size_t i = count - 1; i > 0; --i) {
     const double distance = (path_points_[i] - path_points_[i - 1]).head<2>().norm();
