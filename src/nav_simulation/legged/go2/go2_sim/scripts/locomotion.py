@@ -213,6 +213,11 @@ class TerrainAssist:
                 # tick before the measured knee starts to straighten.
                 extended = q[knee] > -1.05 or (q[knee] > -1.20 and target[knee] > -1.05)
                 fast_swing = dq[thigh] < -5. and dq[knee] > 0.5 and q[knee] > -1.65
+                # On the leading pair, keep a short step from the
+                # start of forward swing. Even a moderate swing can
+                # carry the shank past the edge before knee extension.
+                if thigh < 6 and q[thigh] < .60 and dq[thigh] < 0.:
+                    target[thigh] += self.drop * max(0., .55 - target[thigh])
                 if ((extending or extended or fast_swing)
                         and q[thigh] + 0.04 * min(0., dq[thigh]) < 0.56):
                     brake = 0.60 + 0.15 * np.clip((q[knee] + 1.40) / 0.30, 0., 1.)

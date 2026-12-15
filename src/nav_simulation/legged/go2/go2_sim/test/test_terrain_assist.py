@@ -159,6 +159,14 @@ class GaitTest(unittest.TestCase):
         self.assertGreaterEqual(u[4], .72)
         self.assertAlmostEqual(u[5], -.95)
 
+    def test_short_leading_step_before_knee_extension(self):
+        self.a.drop = 1.
+        q = np.tile([0., .43, -1.39], 4)
+        dq = np.tile([0., -3.41, -.89], 4)
+        u = np.tile([0., .30, -1.37], 4)
+        self.a.constrain(self.cmd, q, dq, u)
+        np.testing.assert_allclose(u[1::3], [.55,.55,.30,.30])
+
     def test_early_landing(self):
         self.a.drop = 1.0
         q = np.tile([0.0, 0.8, -1.5], 4)
