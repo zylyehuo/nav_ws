@@ -468,7 +468,7 @@ void SCANReplanFSM::publishSelfInflationMarker() {
 
 void SCANReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call) {
 
-  if (new_state == GEN_NEW_TRAJ && exec_state_ != GEN_NEW_TRAJ)
+  if ((new_state == GEN_NEW_TRAJ || new_state == REPLAN_TRAJ) && exec_state_ != new_state)
     generation_start_ = node_->now();
   if (new_state == exec_state_)
     continuously_called_times_++;
@@ -621,7 +621,19 @@ void SCANReplanFSM::execFSMCallback() {
       // A local trajectory with nonzero terminal velocity assumes a successor.
       // If replanning failed, do not execute it to expiry and demand an
       // instantaneous stop beside an obstacle. Reserve the stopping horizon.
-      if (moving_endpoint && remaining <= stopping_time + 0.01) {
+      // A zero-velocity endpoint can otherwise mask a long sequence of
+      // failed replacements. Bound this phase too, then use the normal
+      // stop and restart from measured odometry. Keep the native solver.
+      const auto now = node_->now();
+      if (now < generation_start_)
+        generation_start_ = now;
+      const double retry_time = (now - generation_start_).seconds();
+      if (generation_retry_seconds_ > 0.0 && retry_time >= generation_retry_seconds_) {
+        flag_escape_emergency_ = true;
+        RCLCPP_WARN(node_->get_logger(),
+                    "No replacement trajectory for %.3f s: brake and regenerate", retry_time);
+        changeFSMExecState(EMERGENCY_STOP, "REPLAN_TIMEOUT");
+      } else if (moving_endpoint && remaining <= stopping_time + 0.01) {
         flag_escape_emergency_ = true;
         RCLCPP_WARN(node_->get_logger(),
                     "No replacement trajectory: stop before expiry (remaining=%.3f, braking=%.3f)",
@@ -733,8 +745,8 @@ void SCANReplanFSM::execFSMCallback() {
 }
 
 void SCANReplanFSM::finishProcess() {
-  // Bound consecutive retries while stopped. Replacement attempts with
-  // an executable trajectory are still governed by the normal safety FSM.
+  // Bound consecutive retries while stopped. The replacement phase
+  // uses the same duration to request braking before regeneration.
   bool expired = false;
   if (exec_state_ == GEN_NEW_TRAJ && generation_retry_seconds_ > 0.0 && replan_fail_count_ > 0) {
     const auto now = node_->now();

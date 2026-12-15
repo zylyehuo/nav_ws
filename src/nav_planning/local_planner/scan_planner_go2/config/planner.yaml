@@ -8,7 +8,7 @@
     fsm.emergency_time: 1.0
     fsm.fail_safe: true
     fsm.max_replan_fail_count: 1000
-    fsm.generation_retry_seconds: 2.5  # No executable plan during initial generation or recovery.
+    fsm.generation_retry_seconds: 2.5  # Retry limit per generation or replacement phase.
     fsm.reference_path_min_dist: 0.2
     grid_map.resolution: 0.05
     grid_map.sliding_map_size_x: 10.0
