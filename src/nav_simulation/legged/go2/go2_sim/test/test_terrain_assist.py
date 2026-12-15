@@ -530,6 +530,17 @@ class GaitTest(unittest.TestCase):
         np.testing.assert_allclose(u[1::3], .25)
         np.testing.assert_allclose(u[2::3], -.84)
 
+    def test_front_support_before_saturation(self):
+        self.a.level = 1.
+        self.a.gravity = np.array([.10, -.12, -.99])
+        q = np.tile([0., .8, -1.3], 4)
+        q[1:3] = [1.04, -1.9]
+        u = q.copy()
+        u[1:3] = [.85, -2.31]
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_allclose(u[1:3], [.65, -1.30])
+        np.testing.assert_allclose(u[3:], q[3:])
+
     def test_front_support_when_tipping_forward(self):
         self.a.level = 1.
         self.a.gravity = np.array([.14, .06, -.99])

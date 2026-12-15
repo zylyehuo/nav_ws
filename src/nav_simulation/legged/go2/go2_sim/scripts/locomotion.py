@@ -403,14 +403,18 @@ class TerrainAssist:
                 target[knee] = -2.45
                 target[thigh] = .92 if q[knee] < -1.85 else 1.13
                 continue
-            if target[knee] >= -2.72:
+            # A toe can slide down a riser without saturating the
+            # knee. Once the nose dips, finish the lift and plant
+            # that foot rather than waiting for a full fold.
+            tipping = self.gravity[0] >= .035 and q[knee] < -1.75 and target[knee] < -1.8
+            if not tipping and target[knee] >= -2.72:
                 continue
             # A single tick of support reverses the measured velocity,
             # but the policy may still be demanding the same extreme
             # fold. Hold through that reversal, only while saturated.
             folding = (q[knee] < -1.75 and q[knee] + .04 * min(dq[knee], 0.) < -2.10
                        and q[thigh] + .04 * max(dq[thigh], 0.) > 1.10)
-            if folding or 0. <= self.tick - self.front_support[thigh] < .12:
+            if tipping or folding or 0. <= self.tick - self.front_support[thigh] < .12:
                 self.front_support[thigh] = self.tick
                 # Lower the front foot if the measured trunk has
                 # already started pitching down against the step.
