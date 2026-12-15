@@ -191,6 +191,12 @@ public:
   void publishDepth();
 
   bool hasDepthObservation();
+  bool hasObservation() const { return md_.has_cloud_ || md_.has_first_depth_; }
+  double observationTimeout() const { return mp_.odom_depth_timeout_; }
+  bool cloudExpired() const {
+    return md_.has_cloud_ && !md_.flag_use_depth_fusion &&
+           (node_->now() - md_.last_occ_update_time_).seconds() > observationTimeout();
+  }
   bool odomValid();
   void getRegion(Eigen::Vector3d &ori, Eigen::Vector3d &size);
   inline double getResolution();

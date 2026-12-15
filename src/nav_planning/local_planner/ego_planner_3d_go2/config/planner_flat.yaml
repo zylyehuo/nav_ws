@@ -6,6 +6,7 @@
     fsm/emergency_time: 1.0
     fsm/realworld_experiment: false
     fsm/fail_safe: true
+    fsm/generation_retry_seconds: 2.0  # failed batches from odometry only, zero disables
     fsm/max_tracking_error: 0.3  # Go2 tracking stop threshold, metres; native fail_safe replans from odometry once stopped
     grid_map/resolution: 0.1
     grid_map/local_update_range_x: 5.5

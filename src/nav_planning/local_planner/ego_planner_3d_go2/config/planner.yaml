@@ -6,7 +6,10 @@
     fsm/emergency_time: 1.0
     fsm/realworld_experiment: false
     fsm/fail_safe: true
-    fsm/max_tracking_error: 0.3  # Go2 tracking stop threshold, metres; native fail_safe replans from odometry once stopped
+    fsm/generation_retry_seconds: 2.0  # failed batches from odometry only, zero disables
+    # Allow PID to pause the spline at 0.40 m longitudinal lag and close
+    # the gap on stairs before the 3-D tracking guard stops execution.
+    fsm/max_tracking_error: 0.55
     grid_map/resolution: 0.1
     grid_map/local_update_range_x: 5.5
     grid_map/local_update_range_y: 5.5
@@ -51,10 +54,12 @@
     prediction/lambda: 1.0
     prediction/predict_rate: 1.0
     fsm/flight_type: 1
-    fsm/planning_horizon: 4.0
+    # Keep the local lookahead shorter than the separation of adjacent
+    # switchback legs so the native spherical search retains each turn.
+    fsm/planning_horizon: 1.8
     manager/max_vel: 1.5
     manager/max_acc: 1.0
-    manager/planning_horizon: 4.0
+    manager/planning_horizon: 1.8
     manager/drone_id: -1
     optimization/max_vel: 1.5
     optimization/max_acc: 1.0

@@ -53,8 +53,9 @@ namespace ego_planner
     bool active_plan_is_hold_{false};
     rclcpp::Time last_execution_update_{0, 0, RCL_ROS_TIME};
     rclcpp::Time odom_stamp_{0, 0, RCL_ROS_TIME};
-    std::deque<std::pair<rclcpp::Time, double>> execution_phases_;
-    std::optional<double> phaseAtOdometryStamp(const rclcpp::Time &now, double phase);
+    std::deque<std::pair<rclcpp::Time, Eigen::Vector3d>> execution_references_;
+    void recordReference(const rclcpp::Time &now, const Eigen::Vector3d &position);
+    std::optional<Eigen::Vector3d> referenceAtOdometryStamp() const;
     std::string nav_frame_;
     rclcpp::Subscription<nav_interfaces::msg::NavPlan>::SharedPtr reference_sub_;
     void activateGlobalReference(const Eigen::Vector3d &next_wp);
@@ -94,6 +95,10 @@ namespace ego_planner
     double planning_horizen_, planning_horizen_time_;
     double emergency_time_;
     double max_tracking_error_;
+    double generation_retry_seconds_;
+    rclcpp::Time generation_start_;
+    void retryGeneration();
+    void failTask(const std::string &reason);
     bool flag_realworld_experiment_;
     bool enable_fail_safe_;
 
@@ -111,7 +116,7 @@ namespace ego_planner
     std::vector<Eigen::Vector3d> wps_;
     int current_wp_;
 
-    bool flag_escape_emergency_;
+    bool flag_escape_emergency_{false};
 
     /* ROS utils */
     rclcpp::Node::SharedPtr node_;

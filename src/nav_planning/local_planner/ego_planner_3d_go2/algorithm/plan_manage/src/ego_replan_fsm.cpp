@@ -31,6 +31,10 @@ namespace ego_planner
     if (!std::isfinite(max_tracking_error_) || max_tracking_error_ <= 0.)
       throw std::invalid_argument("fsm/max_tracking_error must be finite and positive");
 
+    generation_retry_seconds_ = node_->declare_parameter("fsm/generation_retry_seconds", 0.0);
+    if (!std::isfinite(generation_retry_seconds_) || generation_retry_seconds_ < 0.)
+      throw std::invalid_argument("fsm/generation_retry_seconds must be finite and nonnegative");
+
     node_->get_parameter("fsm/flight_type", target_type_);
     node_->get_parameter("fsm/thresh_replan_time", replan_thresh_);
     node_->get_parameter("fsm/thresh_no_replan_meter", no_replan_thresh_);
@@ -306,7 +310,9 @@ namespace ego_planner
     have_new_target_ = true;
 
     /*** FSM状态转换 ***/
-    if (exec_state_ == WAIT_TARGET)
+    // The goal may arrive after odometry but before the first INIT
+    // timer tick. No local spline or ROS-time trajectory epoch exists yet.
+    if (exec_state_ == INIT || exec_state_ == WAIT_TARGET)
       changeFSMExecState(GEN_NEW_TRAJ, "TRIG");
     else
     {
@@ -523,9 +529,36 @@ namespace ego_planner
     have_recv_pre_agent_ = true;
   }
 
+  // Only bound retries from rest. Keep each native batch intact, and never
+  // declare failure while a moving reference is still executable.
+  void EGOReplanFSM::retryGeneration()
+  {
+    if (generation_retry_seconds_ == 0. ||
+        (node_->now() - generation_start_).seconds() < generation_retry_seconds_) {
+      changeFSMExecState(exec_state_, "FSM");
+      return;
+    }
+    failTask("no trajectory from odometry within generation retry window");
+  }
+
+  void EGOReplanFSM::failTask(const std::string &reason)
+  {
+    have_target_ = false;
+    plan_identity_valid_ = false;
+    final_execution_pending_ = false;
+    controller_completed_ = false;
+    exec_state_ = WAIT_TARGET;
+    nav_interfaces::msg::NavStatus msg;
+    msg.task_id = task_.id();
+    msg.data = "FAILED: " + reason;
+    nav_state_pub_->publish(msg);
+  }
+
   void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call)
   {
 
+    if (new_state != exec_state_ && (new_state == GEN_NEW_TRAJ || new_state == SEQUENTIAL_START))
+      generation_start_ = node_->now();
     if (new_state == exec_state_)
       continously_called_times_++;
     else
@@ -579,21 +612,28 @@ namespace ego_planner
 
   // Match a measured pose to the execution phase of this spline at the sensor
   // stamp. During in-place turns the measurement clock advances while the spline is paused.
-  std::optional<double> EGOReplanFSM::phaseAtOdometryStamp(const rclcpp::Time &now, double phase)
+  void EGOReplanFSM::recordReference(const rclcpp::Time &now, const Eigen::Vector3d &position)
   {
-    if (!execution_phases_.empty() && now < execution_phases_.back().first)
-      execution_phases_.clear();
-    if (execution_phases_.empty() || now > execution_phases_.back().first)
-      execution_phases_.emplace_back(now, phase);
+    if (!execution_references_.empty() && now < execution_references_.back().first)
+      execution_references_.clear();
+    if (execution_references_.empty() || now > execution_references_.back().first)
+      execution_references_.emplace_back(now, position);
+    else
+      execution_references_.back().second = position;
 
     // Keep one bracketing interval for delayed odometry. nav_core already
     // stops execution when localization is stale.
-    while (execution_phases_.size() > 1 && (now - execution_phases_[1].first).seconds() > 1.0)
-      execution_phases_.pop_front();
-    if (odom_stamp_ < execution_phases_.front().first || odom_stamp_ > now)
+    while (execution_references_.size() > 1 && (now - execution_references_[1].first).seconds() > 1.0)
+      execution_references_.pop_front();
+  }
+
+  std::optional<Eigen::Vector3d> EGOReplanFSM::referenceAtOdometryStamp() const
+  {
+    if (execution_references_.empty() || odom_stamp_ < execution_references_.front().first ||
+        odom_stamp_ > execution_references_.back().first)
       return std::nullopt;
 
-    const auto next = std::lower_bound(execution_phases_.begin(), execution_phases_.end(), odom_stamp_,
+    const auto next = std::lower_bound(execution_references_.begin(), execution_references_.end(), odom_stamp_,
         [](const auto &sample, const rclcpp::Time &stamp) { return sample.first < stamp; });
     if (next->first == odom_stamp_)
       return next->second;
@@ -626,21 +666,36 @@ namespace ego_planner
       fsm_num = 0;
     }
 
+    // A goal may precede the first registered scan. Never solve against
+    // the empty startup buffer or classify missing input as infeasibility.
+    auto &info = planner_manager_->local_data_;
+    std::optional<Eigen::Vector3d> measured_reference;
+    const auto &grid = planner_manager_->grid_map_;
+    if (have_target_ && !grid->hasObservation() &&
+        (exec_state_ == GEN_NEW_TRAJ || exec_state_ == SEQUENTIAL_START)) {
+      if ((execution_now - generation_start_).seconds() > grid->observationTimeout())
+        failTask("no initial map observation");
+      goto force_return;
+    }
+    if (have_target_ && grid->cloudExpired()) {
+      failTask("point cloud timeout");
+      goto force_return;
+    }
+
     // Go2 execution contract: a timed reference is no longer executable after
     // losing the real robot. Upstream's planFromCurrentTraj extrapolates that
     // reference, so feeding it a lost trajectory makes plans walk away from a
     // blocked robot. Stop before reusing upstream's fail-safe transition to
     // GEN_NEW_TRAJ, which seeds planning from measured odometry. A transient
     // tracking error alone does not prove that the navigation goal is infeasible.
-    auto &info = planner_manager_->local_data_;
-    std::optional<double> measured_phase;
     if (have_odom_ && plan_identity_valid_ && !active_plan_is_hold_ &&
         (exec_state_ == EXEC_TRAJ || exec_state_ == REPLAN_TRAJ)) {
       const double phase = std::clamp((execution_now - info.start_time_).seconds(), 0.0, info.duration_);
-      measured_phase = phaseAtOdometryStamp(execution_now, phase);
+      recordReference(execution_now, info.position_traj_.evaluateDeBoorT(phase));
+      measured_reference = referenceAtOdometryStamp();
     }
-    if (measured_phase) {
-      const Eigen::Vector3d reference = info.position_traj_.evaluateDeBoorT(*measured_phase);
+    if (measured_reference) {
+      const auto &reference = *measured_reference;
       const Eigen::Vector3d tracking_error = reference - odom_pos_;
       const double error = tracking_error.norm();
       if (error > max_tracking_error_) {
@@ -698,7 +753,7 @@ namespace ego_planner
           else
           {
             RCLCPP_ERROR(node_->get_logger(), "Failed to generate the first trajectory!!!");
-            changeFSMExecState(SEQUENTIAL_START, "FSM");
+            retryGeneration();
           }
         }
         else
@@ -722,7 +777,7 @@ namespace ego_planner
       }
       else
       {
-        changeFSMExecState(GEN_NEW_TRAJ, "FSM");
+        retryGeneration();
       }
       break;
     }
@@ -730,7 +785,13 @@ namespace ego_planner
     case REPLAN_TRAJ:
     {
 
-      if (planFromCurrentTraj(1))
+      if ((execution_now - info.start_time_).seconds() >= info.duration_) {
+        // An expired spline cannot be used as a warm start. Stop once and
+        // reuse the native fail-safe transition back to measured odometry.
+        flag_escape_emergency_ = true;
+        changeFSMExecState(EMERGENCY_STOP, "EXPIRED");
+      }
+      else if (planFromCurrentTraj(1))
       {
         changeFSMExecState(EXEC_TRAJ, "FSM");
         publishSwarmTrajs(false);
@@ -765,6 +826,23 @@ namespace ego_planner
       {
         if (t_cur > info->duration_ - 1e-2)
         {
+          // Rebound has a soft endpoint. A final local target does not imply
+          // that its fitted spline actually reaches the requested waypoint.
+          // Wait for the matching controller acknowledgement before seeding
+          // the next segment from odometry, within the same navigation task.
+          if (target_type_ == TARGET_TYPE::MANUAL_TARGET && plan_identity_valid_) {
+            if (!controller_completed_)
+              break;
+            const double remaining = (end_pt_ - odom_pos_).norm();
+            // reboundReplan rejects targets closer than 0.2 m.
+            if (remaining >= 0.2) {
+              RCLCPP_INFO(node_->get_logger(),
+                          "Completed spline leaves %.3f m to waypoint, replanning from odometry",
+                          remaining);
+              changeFSMExecState(GEN_NEW_TRAJ, "SEGMENT_END");
+              goto force_return;
+            }
+          }
           have_target_ = false;
           have_trigger_ = false;
 
@@ -1177,6 +1255,10 @@ namespace ego_planner {
     result.representation = result.BSPLINE;
     result.degree = spline.order;
     result.hold_position = hold;
+    // Odometry can lag several replans. Keep positions (never phases from
+    // an old spline) across consecutive moving plans for the same task.
+    if (hold || active_plan_is_hold_ || !plan_identity_valid_)
+      execution_references_.clear();
     active_plan_is_hold_ = hold;
     result.path.header.frame_id = nav_frame_;
     result.path.header.stamp = spline.start_time;
@@ -1203,10 +1285,8 @@ namespace ego_planner {
       pose.pose.orientation.w = 1;
       result.path.poses.push_back(pose);
     }
-    // A pose from the preceding plan cannot measure tracking of its replacement.
-    execution_phases_.clear();
     if (!hold)
-      execution_phases_.emplace_back(planner_manager_->local_data_.start_time_, 0.0);
+      recordReference(planner_manager_->local_data_.start_time_, curve.evaluateDeBoorT(0.0));
     active_plan_header_ = result.path.header;
     plan_identity_valid_ = true;
     controller_completed_ = false;

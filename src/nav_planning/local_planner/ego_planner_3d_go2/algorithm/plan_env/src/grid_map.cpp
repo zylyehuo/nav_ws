@@ -842,8 +842,6 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
   pcl::PointCloud<pcl::PointXYZ> latest_cloud;
   pcl::fromROSMsg(*img, latest_cloud);
 
-  md_.has_cloud_ = true;
-
   if (!md_.has_odom_)
   {
     std::cout << "no odom!" << std::endl;
@@ -853,7 +851,9 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
   if (latest_cloud.points.size() == 0)
     return;
 
-  if (isnan(md_.camera_pos_(0)) || isnan(md_.camera_pos_(1)) || isnan(md_.camera_pos_(2)))
+  if (!md_.camera_pos_.allFinite() ||
+      std::none_of(latest_cloud.points.begin(), latest_cloud.points.end(),
+                   [](const auto &p) { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); }))
     return;
 
   this->resetBuffer(md_.camera_pos_ - mp_.local_update_range_,
@@ -881,6 +881,8 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
   {
     pt = latest_cloud.points[i];
     p3d(0) = pt.x, p3d(1) = pt.y, p3d(2) = pt.z;
+
+    if (!p3d.allFinite()) continue;
 
     /* point inside update range */
     Eigen::Vector3d devi = p3d - md_.camera_pos_;
@@ -937,6 +939,11 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
         md_.occupancy_buffer_inflate_[toAddress(x, y, ceil_id)] = 1;
       }
   }
+  // A raw callback before odometry or an empty scan never built a map.
+  if (!md_.has_cloud_)
+    RCLCPP_INFO(node_->get_logger(), "First cloud integrated at %.6f", node_->now().seconds());
+  md_.has_cloud_ = true;
+  md_.last_occ_update_time_ = node_->now();
 }
 
 void GridMap::publishMap()
