@@ -485,6 +485,8 @@ void SCANReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call
   state.data = names[static_cast<int>(new_state)];
   if (pos_call == "finishProcess")
     state.data = "FAILED: no feasible trajectory after retry limit";
+  else if (pos_call == "NO_MAP")
+    state.data = "FAILED: no initial map observation";
   else if (pos_call == "TRAJECTORY_END")
     state.data = "TRAJECTORY_FINISHED";
   state.task_id = task_.id();
@@ -560,6 +562,17 @@ void SCANReplanFSM::execFSMCallback() {
   }
 
   case GEN_NEW_TRAJ: {
+    // The first pose may precede both the registered scan and the timer
+    // that fuses it. Do not run rebound against an untouched grid.
+    if (!planner_manager_->grid_map_->hasFusedObservation()) {
+      if (generation_retry_seconds_ > 0.0 &&
+          (node_->now() - generation_start_).seconds() >= generation_retry_seconds_) {
+        have_target_ = false;
+        trigger_ = false;
+        changeFSMExecState(WAIT_TARGET, "NO_MAP");
+      }
+      return;
+    }
     setStartStateFromOdomOrCurrentTraj();
 
     // Eigen::Vector3d rot_x = odom_orient_.toRotationMatrix().block(0, 0, 3, 1);
@@ -864,7 +877,7 @@ void SCANReplanFSM::checkCollisionCallback() {
 
   // The nominal collision check follows the turning spline. Projecting a
   // straight stop on every bend can strand a well-tracked robot. Check that
-  // segment separately when actual motion has departed by two grid cells.
+  // segment separately when either body disc departs by two grid cells.
   // Use the same time for both positions, even just after a spline switch.
   const double age = node_->now().seconds() - odom_stamp_ns_ * 1e-9;
   const double speed = odom_vel_.head<2>().norm();
@@ -872,7 +885,14 @@ void SCANReplanFSM::checkCollisionCallback() {
     Eigen::Vector3d actual = odom_pos_;
     actual.head<2>() += age * odom_vel_.head<2>();
     const Eigen::Vector3d ref = info->position_traj_.evaluateDeBoorT(t_cur);
-    const double error = (actual - ref).head<2>().norm();
+    // Match the two-disc collision model. A turning robot can have a
+    // small centre error while its front or rear has already left the path.
+    const double yaw = getOdomYaw();
+    const double ref_yaw = collisionTangentYaw(info->velocity_traj_.evaluateDeBoorT(t_cur), yaw);
+    const Eigen::Vector2d delta = (actual - ref).head<2>();
+    const Eigen::Vector2d shift = self_double_cylinder_offset_ *
+        Eigen::Vector2d(std::cos(yaw) - std::cos(ref_yaw), std::sin(yaw) - std::sin(ref_yaw));
+    const double error = std::max((delta + shift).norm(), (delta - shift).norm());
     if (error > 2.0 * map->getResolution()) {
       const double braking = speed / (2.0 * planner_manager_->pp_.max_acc_);
       const double horizon = std::min(0.5 * emergency_time_, 0.05 + braking);
@@ -881,7 +901,7 @@ void SCANReplanFSM::checkCollisionCallback() {
         predicted.head<2>() += t * odom_vel_.head<2>();
         if (map->getInflateOccupancy(predicted, getOdomYaw())) {
           RCLCPP_WARN(node_->get_logger(),
-                      "Measured motion approaches occupancy in %.3f s, tracking error %.3f m",
+                      "Measured motion approaches occupancy in %.3f s, body disc tracking error %.3f m",
                       t, error);
           changeFSMExecState(EMERGENCY_STOP, "TRACKING");
           return;

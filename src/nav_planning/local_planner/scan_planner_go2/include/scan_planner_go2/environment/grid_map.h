@@ -191,6 +191,7 @@ public:
   void publishSlidingMapFrame();
 
   bool hasDepthObservation();
+  bool hasFusedObservation() const { return md_.has_cloud_ || md_.has_first_depth_; }
   bool odomValid();
   void getRegion(Eigen::Vector3d &ori, Eigen::Vector3d &size);
   // Diagnostic export of the exact inflated cells and lookup boundaries.

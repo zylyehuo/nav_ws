@@ -800,8 +800,12 @@ void GridMap::updateOccupancyCallback() {
     projectDepthImage();
   // t2 = ros::Time::now();
   raycastProcess();
-  if (md_.use_cloud_update_)
+  if (md_.use_cloud_update_) {
     last_fused_cloud_stamp_ = last_cloud_stamp_;
+    if (!md_.has_cloud_)
+      RCLCPP_INFO(node_->get_logger(), "First cloud integrated at %.6f", node_->now().seconds());
+    md_.has_cloud_ = true;
+  }
   ++map_revision_;
   // t3 = ros::Time::now();
 
@@ -924,7 +928,8 @@ void GridMap::sensorPoseCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &
   if (!sensor_pose_history_.empty() && stamp < sensor_pose_history_.back().stamp) {
     sensor_pose_history_.clear();
     pending_cloud_.reset();
-    last_cloud_stamp_ = -1;
+    last_cloud_stamp_ = last_fused_cloud_stamp_ = -1;
+    md_.has_cloud_ = false;
     md_.occ_need_update_ = false;
   }
   if (!sensor_pose_history_.empty() && stamp == sensor_pose_history_.back().stamp)
@@ -986,8 +991,6 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
 
   pcl::PointCloud<pcl::PointXYZ> latest_cloud;
   pcl::fromROSMsg(*img, latest_cloud);
-
-  md_.has_cloud_ = true;
 
   if (latest_cloud.points.size() == 0)
     return;
