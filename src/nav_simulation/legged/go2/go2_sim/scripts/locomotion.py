@@ -309,11 +309,14 @@ class TerrainAssist:
 
         # During a failed toe-off the policy can keep driving a fully
         # splayed leg past the knee limit even after the thigh brake.
-        # Restore support once the measured leg is already folded.
+        # Anticipate the fold by two policy ticks. At the measured
+        # toe-off speed, reacting only after the fold leaves the trunk
+        # pitching forward before support can be established.
         for thigh in (1, 4):
             knee = thigh + 1
             if (abs(target[thigh - 1]) >= 0.55 and target[knee] < -2.72
-                    and q[knee] < -2.10 and q[thigh] > 1.10):
+                    and q[knee] < -1.75 and q[knee] + .04 * min(dq[knee], 0.) < -2.10
+                    and q[thigh] + .04 * max(dq[thigh], 0.) > 1.10):
                 target[knee] = -1.65
                 target[thigh] = min(target[thigh], 0.90)
 

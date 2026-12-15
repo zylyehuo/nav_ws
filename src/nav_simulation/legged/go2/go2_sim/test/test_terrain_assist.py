@@ -418,6 +418,18 @@ class GaitTest(unittest.TestCase):
         self.assertAlmostEqual(u[8], -2.25)
         self.assertAlmostEqual(u[5], -1.2)
 
+    def test_support_before_front_knee_folds(self):
+        self.a.level = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[4:6] = [1.16, -1.98]
+        dq = np.zeros(12)
+        dq[4:6] = [3.1, -5.7]
+        u = q.copy()
+        u[3:6] = [.66, 1.10, -3.11]
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertAlmostEqual(u[4], .90)
+        self.assertAlmostEqual(u[5], -1.65)
+
     def test_rise_decay(self):
         self.scan(-0.33)
         for t in range(20):
