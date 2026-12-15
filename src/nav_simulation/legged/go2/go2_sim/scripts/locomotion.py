@@ -43,6 +43,7 @@ class TerrainAssist:
         self.unload = 0.0
         self.trailing_since = {7: None, 10: None}
         self.tick = 0.0
+        self.front_support = {1: -float("inf"), 4: -float("inf")}
 
     def scan(self, msg):
         if self.gravity is None or msg.header.frame_id != "utlidar_lidar":
@@ -319,9 +320,16 @@ class TerrainAssist:
         # pitching forward before support can be established.
         for thigh in (1, 4):
             knee = thigh + 1
-            if (abs(target[thigh - 1]) >= 0.55 and target[knee] < -2.72
-                    and q[knee] < -1.75 and q[knee] + .04 * min(dq[knee], 0.) < -2.10
-                    and q[thigh] + .04 * max(dq[thigh], 0.) > 1.10):
+            if abs(target[thigh - 1]) < 0.55 or target[knee] >= -2.72:
+                continue
+            # A single tick of support reverses the measured velocity,
+            # but the policy may still be demanding the same extreme
+            # fold. Hold through that reversal, only while saturated.
+            folding = (q[knee] < -1.75 and q[knee] + .04 * min(dq[knee], 0.) < -2.10
+                       and q[thigh] + .04 * max(dq[thigh], 0.) > 1.10)
+            if folding:
+                self.front_support[thigh] = self.tick
+            if 0. <= self.tick - self.front_support[thigh] < .12:
                 target[knee] = -1.65
                 target[thigh] = min(target[thigh], 0.90)
 

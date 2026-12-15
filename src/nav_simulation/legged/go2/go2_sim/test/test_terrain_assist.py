@@ -438,6 +438,19 @@ class GaitTest(unittest.TestCase):
         self.assertAlmostEqual(u[4], .90)
         self.assertAlmostEqual(u[5], -1.65)
 
+    def test_support_during_velocity_reversal(self):
+        self.a.level = 1.
+        self.a.front_support[4] = 10.882
+        q = np.tile([0., .8, -1.5], 4)
+        for t, expected in [(10.902, -1.65), (11.022, -2.85)]:
+            self.a.tick = t
+            u = q.copy()
+            u[3:6] = [.55, 1.15, -2.85]
+            self.a.constrain(self.cmd, q, np.zeros(12), u)
+            self.assertAlmostEqual(u[5], expected)
+        self.a.reset()
+        self.assertLess(self.a.front_support[4], 0.)
+
     def test_rise_decay(self):
         self.scan(-0.33)
         for t in range(20):
