@@ -62,6 +62,7 @@ private:
 
   std::string odom_frame_;
   bool have_odom_{false};
+  int64_t odom_stamp_ns_{0};
   Eigen::Vector3d odom_velocity_world_{Eigen::Vector3d::Zero()};
   Eigen::Vector3d odom_pos_{Eigen::Vector3d::Zero()};
   double odom_yaw_{0.0};
@@ -72,6 +73,7 @@ private:
   std::vector<double> path_segment_limits_;
   std::vector<nav_trajectory::UniformBspline> spline_;
   bool spline_input_{false};
+  bool catching_up_{false};
   bool geometric_path_{false};
   bool use_path_orientation_{false};
   std::vector<double> path_yaws_;
@@ -102,6 +104,7 @@ private:
   double finish_dist_;
   double max_acceleration_;
   double timed_path_tracking_distance_;
+  double spline_tracking_distance_;
 };
 
 } // namespace pid_go2_controller

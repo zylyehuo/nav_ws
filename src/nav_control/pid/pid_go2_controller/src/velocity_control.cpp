@@ -57,6 +57,13 @@ geometry_msgs::msg::Twist ClosedLoopController::trackingCommand(const Eigen::Vec
   // Curvature limits the forward speed on the path. Position feedback
   // must still be able to bring a displaced robot back to that path.
   Eigen::Vector2d velocity_request = vel_des.head<2>() + position_gain * pos_error;
+  if (catching_up_ && pos_error.squaredNorm() > 1e-8 && max_acceleration_ > 0.0) {
+    // No feedforward while the reference is stationary. Use a closing
+    // speed that permits braking within the remaining distance; the
+    // ordinary velocity and acceleration limits below still apply.
+    const double closing_speed = std::sqrt(2.0 * max_acceleration_ * pos_error.norm());
+    velocity_request = closing_speed * pos_error.normalized();
+  }
   const double path_speed = vel_des.head<2>().norm();
   if (geometric_path_ && exec_time_ > 1e-9 && exec_time_ < traj_duration_ && path_speed > 1e-6) {
     if (use_path_orientation_) {
@@ -114,7 +121,9 @@ void ClosedLoopController::cmdCallback() {
     publishStop();
     return;
   }
-  if (!receive_traj_ || !have_odom_) {
+  // Once completion is acknowledged, settling motion must not reactivate
+  // this plan. planCallback clears the latch for the next local segment.
+  if (!receive_traj_ || !have_odom_ || completion_sent_) {
     publishExecutionFrozen(false);
     publishStop();
     return;
@@ -156,8 +165,18 @@ void ClosedLoopController::cmdCallback() {
     return;
   }
 
-  publishExecutionFrozen(false);
-  double progress_rate = 1.0;
+  // A timed spline can run ahead of the body on a climb. Pause the
+  // shared clock and feedforward together, retaining position feedback.
+  // A robot ahead of the reference must never be held back by this gate.
+  if (spline_input_ && spline_tracking_distance_ > 0.0) {
+    const Eigen::Vector2d velocity = desiredVelocity(t_eval).head<2>();
+    const double lag = velocity.norm() > 1e-3
+                           ? (pos_des - odom_pos_).head<2>().dot(velocity.normalized())
+                           : 0.0;
+    catching_up_ = lag > spline_tracking_distance_ * (catching_up_ ? 0.75 : 1.0);
+  }
+  publishExecutionFrozen(catching_up_);
+  double progress_rate = catching_up_ ? 0.0 : 1.0;
   if (track_timed_path) {
     // Keep the nominal timing while the body tracks closely. As the
     // measured lag grows, slow the path clock and its feedforward together.
@@ -172,7 +191,15 @@ void ClosedLoopController::cmdCallback() {
   publishReference(current_time, pos_des, vel_des);
 
   const Eigen::Vector2d pos_error = (pos_des - odom_pos_).head<2>();
-  auto command = trackingCommand(pos_error, vel_des, yaw_error, progress_rate, dt);
+  // Compare a current reference to a current position estimate. A delayed
+  // pose otherwise commands extra forward motion even on a perfectly tracked
+  // straight. Never extrapolate stale, unstamped or future measurements.
+  Eigen::Vector2d feedback_error = pos_error;
+  const double age = (current_time.nanoseconds() - odom_stamp_ns_) * 1e-9;
+  if (odom_stamp_ns_ > 0 && age > 0.0 && age <= 0.2 && odom_velocity_world_.head<2>().allFinite())
+    feedback_error -= odom_velocity_world_.head<2>() * age;
+  auto command = trackingCommand(feedback_error, vel_des, yaw_error, progress_rate, dt);
+  // Completion always uses the measured position.
   if ((exec_time_ >= traj_duration_ ||
        (geometric_path_ && (path_points_.back() - odom_pos_).head<2>().norm() < finish_dist_)) &&
       pos_error.norm() < finish_dist_ && (!use_path_orientation_ || std::abs(yaw_error) < 0.05)) {
@@ -180,14 +207,12 @@ void ClosedLoopController::cmdCallback() {
     last_command_world_.setZero();
     // A local plan ending is not the same as the navigation goal ending.
     // Echo its identity once so planners can advance their finite horizon.
-    if (!completion_sent_) {
-      nav_interfaces::msg::NavPlanStatus result;
-      result.task_id = task_.id();
-      result.header = active_header_;
-      result.completed = true;
-      completed_pub_->publish(result);
-      completion_sent_ = true;
-    }
+    nav_interfaces::msg::NavPlanStatus result;
+    result.task_id = task_.id();
+    result.header = active_header_;
+    result.completed = true;
+    completed_pub_->publish(result);
+    completion_sent_ = true;
   }
   cmd_vel_pub_->publish(command);
 }

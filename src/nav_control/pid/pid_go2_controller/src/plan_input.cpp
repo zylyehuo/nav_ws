@@ -23,6 +23,7 @@ void ClosedLoopController::planCallback(const nav_interfaces::msg::NavPlan::Cons
   completion_sent_ = false;
   active_header_ = msg->path.header;
   spline_input_ = false;
+  catching_up_ = false;
   geometric_path_ = false;
   use_path_orientation_ = msg->use_path_orientation;
   if (msg->hold_position) {

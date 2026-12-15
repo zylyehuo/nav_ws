@@ -70,6 +70,8 @@ private:
   int continuously_called_times_{0};
   int replan_fail_count_{0};
   int max_replan_fail_count_{1000};
+  double generation_retry_seconds_{0.0};
+  rclcpp::Time generation_start_;
   rclcpp::Time last_freeze_update_time_;
 
   Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_; // odometry state

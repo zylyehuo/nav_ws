@@ -16,6 +16,9 @@ ClosedLoopController::ClosedLoopController() : Node("pid_go2_controller") {
   timed_path_tracking_distance_ = declare_parameter<double>("timed_path_tracking_distance", 0.0);
   if (!std::isfinite(timed_path_tracking_distance_) || timed_path_tracking_distance_ < 0.0)
     throw std::invalid_argument("timed_path_tracking_distance must be finite and nonnegative");
+  spline_tracking_distance_ = declare_parameter<double>("spline_tracking_distance", 0.0);
+  if (!std::isfinite(spline_tracking_distance_) || spline_tracking_distance_ < 0.0)
+    throw std::invalid_argument("spline_tracking_distance must be finite and nonnegative");
   heading_error_threshold_ = declare_parameter<double>("heading_error_threshold", 0.8);
   kp_pos_ = declare_parameter<double>("kp_pos", 0.8);
   kp_pos_path_ = declare_parameter<double>("kp_pos_path", 0.8);
@@ -64,6 +67,7 @@ ClosedLoopController::ClosedLoopController() : Node("pid_go2_controller") {
 
 void ClosedLoopController::odomCallback(const nav_msgs::msg::Odometry::ConstSharedPtr msg) {
   odom_frame_ = msg->header.frame_id;
+  odom_stamp_ns_ = rclcpp::Time(msg->header.stamp).nanoseconds();
   odom_pos_ << msg->pose.pose.position.x, msg->pose.pose.position.y, msg->pose.pose.position.z;
   odom_yaw_ = tf2::getYaw(msg->pose.pose.orientation);
   const auto &q = msg->pose.pose.orientation;

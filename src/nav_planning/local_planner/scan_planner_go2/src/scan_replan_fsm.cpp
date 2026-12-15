@@ -39,6 +39,7 @@ void SCANReplanFSM::init(rclcpp::Node *node) {
   emergency_time_ = load_parameter<double>(node_, "fsm.emergency_time", 1.0);
   enable_fail_safe_ = load_parameter<bool>(node_, "fsm.fail_safe", true);
   max_replan_fail_count_ = load_parameter<int>(node_, "fsm.max_replan_fail_count", 1000);
+  generation_retry_seconds_ = load_parameter<double>(node_, "fsm.generation_retry_seconds", 0.0);
   reference_path_min_dist_ = load_parameter<double>(node_, "fsm.reference_path_min_dist", 0.2);
   if (!std::isfinite(reference_path_min_dist_) || reference_path_min_dist_ < 0.0)
     throw std::invalid_argument("fsm.reference_path_min_dist must be finite and nonnegative");
@@ -467,6 +468,8 @@ void SCANReplanFSM::publishSelfInflationMarker() {
 
 void SCANReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call) {
 
+  if (new_state == GEN_NEW_TRAJ && exec_state_ != GEN_NEW_TRAJ)
+    generation_start_ = node_->now();
   if (new_state == exec_state_)
     continuously_called_times_++;
   else
@@ -516,6 +519,25 @@ void SCANReplanFSM::execFSMCallback() {
     fsm_num = 0;
   }
 
+  // reboundReplan rejects starts within 0.2 m of its target. When the
+  // current spline already stops at the requested point, let the controller
+  // finish it instead of issuing the same rejected request at 100 Hz.
+  // Collision monitoring remains independent in checkCollisionCallback().
+  const auto on_terminal_approach = [this]() {
+    auto &trajectory = planner_manager_->local_data_;
+    if (trajectory.collision_free_prefix_ ||
+        (isWaypointSequenceMode() && current_wp_ + 1 < (int)active_waypoints_.size()))
+      return false;
+    const double duration = trajectory.duration_;
+    const double elapsed = (node_->now() - trajectory.start_time_).seconds();
+    Eigen::Vector3d start = odom_pos_;
+    if (navi_mode_ == NAVI_MODE::REFERENCE_PATH && elapsed <= duration + 0.2)
+      start = trajectory.position_traj_.evaluateDeBoorT(std::clamp(elapsed, 0., duration));
+    return (start - end_pt_).norm() < 0.2 &&
+           (trajectory.position_traj_.evaluateDeBoorT(duration) - end_pt_).norm() <
+               no_replan_thresh_ &&
+           trajectory.velocity_traj_.evaluateDeBoorT(duration).norm() <= 0.01;
+  };
   switch (exec_state_) {
   case INIT: {
     if (!have_odom_) {
@@ -565,6 +587,10 @@ void SCANReplanFSM::execFSMCallback() {
 
   case REPLAN_TRAJ: {
 
+    if (on_terminal_approach()) {
+      changeFSMExecState(EXEC_TRAJ, "TERMINAL_APPROACH");
+      break;
+    }
     if (planFromCurrentTraj()) {
       replan_fail_count_ = 0;
       changeFSMExecState(EXEC_TRAJ, "FSM");
@@ -652,7 +678,7 @@ void SCANReplanFSM::execFSMCallback() {
 
       changeFSMExecState(WAIT_TARGET, "TRAJECTORY_END");
       return;
-    } else if ((end_pt_ - pos).norm() < no_replan_thresh_) {
+    } else if ((end_pt_ - pos).norm() < no_replan_thresh_ || on_terminal_approach()) {
       // cout << "near end" << endl;
       return;
     } else if ((info->start_pos_ - pos).norm() < replan_thresh_) {
@@ -694,7 +720,16 @@ void SCANReplanFSM::execFSMCallback() {
 }
 
 void SCANReplanFSM::finishProcess() {
-  if (replan_fail_count_ >= max_replan_fail_count_) {
+  // Bound consecutive retries while stopped. Replacement attempts with
+  // an executable trajectory are still governed by the normal safety FSM.
+  bool expired = false;
+  if (exec_state_ == GEN_NEW_TRAJ && generation_retry_seconds_ > 0.0 && replan_fail_count_ > 0) {
+    const auto now = node_->now();
+    if (now < generation_start_)
+      generation_start_ = now;
+    expired = (now - generation_start_).seconds() >= generation_retry_seconds_;
+  }
+  if (expired || replan_fail_count_ >= max_replan_fail_count_) {
     RCLCPP_WARN(node_->get_logger(),
                 "Replan failed %d times; emergency stop and wait for a new target",
                 replan_fail_count_);
@@ -826,6 +861,35 @@ void SCANReplanFSM::checkCollisionCallback() {
   constexpr double time_step = 0.01;
   const double t_cur = std::max(0.0, (node_->now() - info->start_time_).seconds());
   if (t_cur >= info->duration_) return;
+
+  // The nominal collision check follows the turning spline. Projecting a
+  // straight stop on every bend can strand a well-tracked robot. Check that
+  // segment separately when actual motion has departed by two grid cells.
+  // Use the same time for both positions, even just after a spline switch.
+  const double age = node_->now().seconds() - odom_stamp_ns_ * 1e-9;
+  const double speed = odom_vel_.head<2>().norm();
+  if (odom_stamp_ns_ > 0 && age >= 0.0 && age <= 0.2 && speed > 0.1) {
+    Eigen::Vector3d actual = odom_pos_;
+    actual.head<2>() += age * odom_vel_.head<2>();
+    const Eigen::Vector3d ref = info->position_traj_.evaluateDeBoorT(t_cur);
+    const double error = (actual - ref).head<2>().norm();
+    if (error > 2.0 * map->getResolution()) {
+      const double braking = speed / (2.0 * planner_manager_->pp_.max_acc_);
+      const double horizon = std::min(0.5 * emergency_time_, 0.05 + braking);
+      for (double t = 0.0; t <= horizon; t += time_step) {
+        Eigen::Vector3d predicted = actual;
+        predicted.head<2>() += t * odom_vel_.head<2>();
+        if (map->getInflateOccupancy(predicted, getOdomYaw())) {
+          RCLCPP_WARN(node_->get_logger(),
+                      "Measured motion approaches occupancy in %.3f s, tracking error %.3f m",
+                      t, error);
+          changeFSMExecState(EMERGENCY_STOP, "TRACKING");
+          return;
+        }
+      }
+    }
+  }
+
   const int samples = std::max(1, static_cast<int>(
       std::ceil((info->duration_ - t_cur) / time_step)));
   for (int sample = 0; sample <= samples; ++sample) {
