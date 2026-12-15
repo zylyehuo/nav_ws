@@ -9,4 +9,4 @@
     ground_clearance: 0.12
     obstacle_height: 1.0
     cloud_timeout: 1.0
-    solver_retry_seconds: 5.0  # 连续新观测均无解且旧路径不可执行时，报告任务失败
+    solver_retry_seconds: 2.0  # 连续新观测均无解且旧路径不可执行时，报告任务失败

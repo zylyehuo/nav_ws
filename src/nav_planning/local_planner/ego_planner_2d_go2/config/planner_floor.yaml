@@ -1,0 +1,13 @@
+/**:
+  ros__parameters:
+    max_velocity: 1.5
+    max_acceleration: 1.0
+    planning_horizon: 0.0  # 单点模式：0 沿用上游最多 50 个参考点；正值以米限制参考弧长
+    map_size: 50.0
+    resolution: 0.1
+    inflation_radius: 0.3  # Go2 平地局部栅格的硬膨胀半径（米）
+    ground_clearance: 0.12
+    terrain_projection: true  # 只从当前帧的相连地面提取障碍和近处支撑边缘
+    obstacle_height: 0.72  # 地面至净空上限，机身高度的两倍加 0.12 m 余量
+    cloud_timeout: 1.0
+    solver_retry_seconds: 2.0  # 连续新观测均无解且旧路径不可执行时，报告任务失败

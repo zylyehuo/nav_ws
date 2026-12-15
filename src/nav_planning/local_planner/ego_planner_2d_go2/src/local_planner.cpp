@@ -8,6 +8,8 @@
 #include <Eigen/Geometry>
 #include <algorithm>
 #include <map>
+#include <optional>
+#include "ground_projection.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -27,7 +29,21 @@ class LocalPlanner : public rclcpp::Node {
   nav_msgs::msg::Odometry odom_;
   geometry_msgs::msg::PoseStamped goal_;
   sensor_msgs::msg::PointCloud2::SharedPtr cloud_;
-  std::map<std::pair<long, long>, ego_planner::ObstacleInfo> observed_cells_;
+  // Keep all returns from the latest scan of a world cell. The vehicle
+  // grid moves with the measured pose, so even two points in the same
+  // world cell can occupy different cells of the planner grid.
+  struct ObservedCell {
+    std::vector<ego_planner::ObstacleInfo> returns;
+    double stamp = -1.0;
+    void add(const ego_planner::ObstacleInfo &point, double time) {
+      if (stamp != time) {
+        returns.clear();
+        stamp = time;
+      }
+      returns.push_back(point);
+    }
+  };
+  std::map<std::pair<long, long>, ObservedCell> observed_cells_;
   double last_observation_ = -1.0;
   bool have_odom_ = false, have_goal_ = false;
   Plan active_plan_;
@@ -37,7 +53,9 @@ class LocalPlanner : public rclcpp::Node {
   std::size_t active_prefix_end_ = 0;
   bool controller_completed_ = false;
   bool use_reference_path_ = false;
+  bool terrain_projection_ = false;
   std::string debug_input_directory_;
+  bool debug_all_attempts_ = false;
   std::size_t planning_attempt_ = 0;
   std::vector<Eigen::Vector3d> route_;
   double max_acceleration_, horizon_;
@@ -57,7 +75,7 @@ class LocalPlanner : public rclcpp::Node {
   // segment and puts the last sample exactly at the segment endpoint.
   static std::vector<Eigen::Vector3d> sampleInputRoute(const std::vector<Eigen::Vector3d> &path) {
     const Eigen::Vector2f first = path.front().head<2>().cast<float>();
-    std::vector<Eigen::Vector3d> samples{{first.x(), first.y(), 0.0}};
+    std::vector<Eigen::Vector3d> samples{{first.x(), first.y(), path.front().z()}};
     for (std::size_t i = 1; i < path.size(); ++i) {
       const Eigen::Vector2f a = path[i - 1].head<2>().cast<float>();
       const Eigen::Vector2f b = path[i].head<2>().cast<float>();
@@ -67,7 +85,8 @@ class LocalPlanner : public rclcpp::Node {
       for (int j = 1; j <= count; ++j) {
         const double ratio = j == count ? 1.0 : j * kReferenceSpacing / length;
         const Eigen::Vector2f point = (a.cast<double>() + ratio * delta.cast<double>()).cast<float>();
-        samples.emplace_back(point.x(), point.y(), 0.0);
+        samples.emplace_back(point.x(), point.y(),
+                             path[i - 1].z() + ratio * (path[i].z() - path[i - 1].z()));
       }
     }
     return samples;
@@ -101,11 +120,19 @@ class LocalPlanner : public rclcpp::Node {
     if (use_reference_path_ && (sampled.back().head<2>() - input.back().head<2>()).norm() > 1e-4)
       sampled = discretize(input);
     const Eigen::Vector2d body = start.head<2>().cast<float>().cast<double>();
-    const auto nearest = std::min_element(sampled.begin(), sampled.end(), [&](const auto &a, const auto &b) {
-      return (a.template head<2>() - body).squaredNorm() < (b.template head<2>() - body).squaredNorm();
-    });
+    // Disambiguate overlapping storeys before handing the route to the
+    // planar vehicle interface. Keep the vehicle's XY sampling unchanged.
+    const bool match_height = terrain_projection_ && use_reference_path_;
+    const auto distance = [&](const Eigen::Vector3d &point) {
+      const double dz = match_height ? point.z() - odom_.pose.pose.position.z : 0.0;
+      return (point.head<2>() - body).squaredNorm() + dz * dz;
+    };
+    const auto nearest = std::min_element(sampled.begin(), sampled.end(),
+        [&](const auto &a, const auto &b) { return distance(a) < distance(b); });
     std::vector<Eigen::Vector3d> vertices{start};
     vertices.insert(vertices.end(), nearest, sampled.end());
+    for (auto &point : vertices)
+      point.z() = 0.;
     auto reference = sampleInputRoute(vertices);
     // The two sampling passes can discard every short terminal edge.
     // Preserve the endpoint and enough fitting points for a cubic spline.
@@ -344,7 +371,6 @@ class LocalPlanner : public rclcpp::Node {
       const rclcpp::Time arrival(pose.header.stamp, clock_type);
       pose.header.stamp = epoch + (arrival - previous_start);
     }
-    anchorExecutionStart(retained, start);
     const auto end = safePrefixEnd(retained, start);
     if (end == 0 || (is_active_source && execution == Execution::exhausted &&
                      nearest + end <= active_prefix_end_))
@@ -379,13 +405,14 @@ class LocalPlanner : public rclcpp::Node {
     last_failure_stamp_ = stamp;
     return stamp - failure_since_ >= solver_retry_seconds_;
   }
-  void recordSolverInput(const Eigen::Vector3d &start, const Eigen::Vector3d &start_velocity,
+  void recordSolverInput(float yaw, const Eigen::Vector3d &start, const Eigen::Vector3d &start_velocity,
                          const std::vector<Eigen::Vector3d> &reference,
                          const std::vector<ego_planner::ObstacleInfo> &obstacles, bool planned, bool force_snapshot = false) {
     ++planning_attempt_;
     // Opt-in exact solver inputs for source-parity replay. Exponential sampling
     // limits repeated failures; retain every solution and handover to diagnose execution.
-    if (!debug_input_directory_.empty() && (planned || force_snapshot || (planning_attempt_ & (planning_attempt_ - 1)) == 0)) {
+    if (!debug_input_directory_.empty() &&
+        (debug_all_attempts_ || planned || force_snapshot || (planning_attempt_ & (planning_attempt_ - 1)) == 0)) {
       const auto file = std::filesystem::path(debug_input_directory_) /
                         ("attempt_" + std::to_string(planning_attempt_) + ".txt");
       std::ofstream output(file);
@@ -398,6 +425,7 @@ class LocalPlanner : public rclcpp::Node {
       output << obstacles.size() << '\n';
       for (const auto &point : obstacles)
         output << point.x << ' ' << point.y << ' ' << point.z << '\n';
+      output << "YAW " << yaw << '\n';
       output << "RESULT " << planned << '\n';
       if (!output)
         RCLCPP_WARN(get_logger(), "Unable to save solver input: %s", file.c_str());
@@ -446,17 +474,19 @@ class LocalPlanner : public rclcpp::Node {
     }
     auto &q = odom_.pose.pose.orientation;
     Eigen::Quaterniond rotation(q.w, q.x, q.y, q.z);
-    // The upstream unit-heading derivatives are demo integration values.
-    // Odometry twist is in child_frame_id: transform measured velocity to
-    // world XY, especially so a stopped robot is not initialized at 1 m/s.
+    // JackJu PlannerInterface::makePlan uses the vehicle heading as
+    // both initial derivatives. Braking still uses observed world velocity.
     const auto &velocity = odom_.twist.twist.linear;
-    Eigen::Vector3d start_velocity = rotation * Eigen::Vector3d(velocity.x, velocity.y, velocity.z);
-    start_velocity.z() = 0.0;
-    const Eigen::Vector3d start_acceleration = Eigen::Vector3d::Zero();
+    const Eigen::Vector3d measured = rotation * Eigen::Vector3d(velocity.x, velocity.y, velocity.z);
+    const Eigen::Vector3d forward = rotation * Eigen::Vector3d::UnitX();
+    const float yaw = static_cast<float>(std::atan2(forward.y(), forward.x()));
+    const Eigen::Vector3d start_velocity(std::cos(yaw), std::sin(yaw), 0.0);
+    const Eigen::Vector3d start_acceleration = start_velocity;
     ego_planner::PathPoint pose{};
     // Upstream centres the rolling grid on the current vehicle pose.
     pose.x = p.x;
     pose.y = p.y;
+    pose.z = yaw;
     planner_.setGridMap(pose);
     planner_.resetMap();
     std::vector<ego_planner::ObstacleInfo> obstacles;
@@ -464,6 +494,12 @@ class LocalPlanner : public rclcpp::Node {
     if (stamp < last_observation_)
       observed_cells_.clear();
     if (stamp != last_observation_) {
+      std::optional<ego_go2::GroundProjection> surface;
+      std::vector<ego_planner::ObstacleInfo> returns;
+      if (terrain_projection_) {
+        surface.emplace(p.x, p.y, p.z - height_);
+        returns.reserve(cloud_->width * cloud_->height);
+      }
       try {
         sensor_msgs::PointCloud2ConstIterator<float> x(*cloud_, "x"), y(*cloud_, "y"),
             z(*cloud_, "z");
@@ -481,15 +517,37 @@ class LocalPlanner : public rclcpp::Node {
           // the grid's 50 m allocation is not its observation horizon.
           if (std::hypot(*x - p.x, *y - p.y) >= kObservationRadius)
             continue;
+          if (surface) {
+            returns.push_back({*x, *y, *z});
+            surface->add(returns.back());
+            continue;
+          }
           double above_ground = *z - (p.z - height_);
           if (above_ground > clearance_ && above_ground < ceiling_)
-            observed_cells_[{std::lround(*x / resolution_), std::lround(*y / resolution_)}] =
-                {*x, *y, *z};
+            observed_cells_[{std::lround(*x / resolution_), std::lround(*y / resolution_)}]
+                .add({*x, *y, *z}, stamp);
         }
       } catch (const std::exception &e) {
         RCLCPP_ERROR(get_logger(), "Cloud: %s", e.what());
         state("BLOCKED");
         return;
+      }
+      if (surface) {
+        // Rebuild from this scan only. A retained XY cell from a different
+        // storey must never become an obstacle on the current surface.
+        surface->connect();
+        observed_cells_.clear();
+        auto insert = [&](const ego_planner::ObstacleInfo &point) {
+          observed_cells_[{std::lround(point.x / resolution_),
+                           std::lround(point.y / resolution_)}].add(point, stamp);
+        };
+        for (const auto &point : returns)
+          if (surface->obstacle(point, clearance_, ceiling_))
+            insert(point);
+        std::vector<ego_planner::ObstacleInfo> edges;
+        surface->edges(edges);
+        for (const auto &point : edges)
+          insert(point);
       }
       last_observation_ = stamp;
     }
@@ -497,21 +555,26 @@ class LocalPlanner : public rclcpp::Node {
     // rolling window when a pillar occludes them. Cloud freshness is checked
     // separately before planning.
     for (auto it = observed_cells_.begin(); it != observed_cells_.end();) {
-      const auto &point = it->second;
-      const double height = point.z - (p.z - height_);
-      if (std::hypot(point.x - p.x, point.y - p.y) >= kObservationRadius) {
+      auto &returns = it->second.returns;
+      returns.erase(std::remove_if(returns.begin(), returns.end(), [&](const auto &point) {
+        return std::hypot(point.x - p.x, point.y - p.y) >= kObservationRadius;
+      }), returns.end());
+      if (returns.empty()) {
         it = observed_cells_.erase(it);
-      } else {
-        if (height > clearance_ && height < ceiling_)
-          obstacles.push_back(point);
-        ++it;
+        continue;
       }
+      for (const auto &point : returns) {
+        const double height = point.z - (p.z - height_);
+        if (terrain_projection_ || (height > clearance_ && height < ceiling_))
+          obstacles.push_back(point);
+      }
+      ++it;
     }
     std::sort(obstacles.begin(), obstacles.end(), [](const auto &a, const auto &b) { return a.x < b.x; });
     planner_.setObstacles(obstacles);
     // Check the measured braking distance as well as the reference path:
     // the base can still be moving toward a pillar while the spline turns.
-    const Eigen::Vector2d velocity_xy = start_velocity.head<2>();
+    const Eigen::Vector2d velocity_xy = measured.head<2>();
     const Eigen::Vector2d stop = start.head<2>() +
         velocity_xy * (std::max(0.0, now().seconds() - last_odom_) + kPlanningPeriod +
                        velocity_xy.norm() / (2.0 * max_acceleration_));
@@ -528,15 +591,27 @@ class LocalPlanner : public rclcpp::Node {
     const bool following = execution == Execution::following;
     if (following)
       failure_since_ = -1.0;
-    if (following && collision_samples_.size() >= 10 &&
-        std::none_of(collision_samples_.begin(), collision_samples_.end(), [&](const auto &point) {
-          return planner_.occupied(point.x(), point.y());
-        })) {
+    const auto collision_free = [&] {
+      return collision_samples_.size() >= 10 &&
+             std::none_of(collision_samples_.begin(), collision_samples_.end(), [&](const auto &point) {
+               return planner_.occupied(point.x(), point.y());
+             });
+    };
+    if (following && collision_free()) {
       state("ACTIVE");
       return;
     }
-    if (!use_reference_path_ && route_.empty())
-      route_ = {start, goal};
+    if (!use_reference_path_) {
+      // A single goal carries no persistent route to rejoin after a detour.
+      route_.clear();
+      // Provide the vehicle demo with collinear input vertices as in the
+      // framework's straight fixed route. No obstacle information enters
+      // this conversion. Both upstream sampling passes still run unchanged.
+      const int count = std::max(1, static_cast<int>(std::round((goal - start).norm() / 0.5)));
+      for (int i = 0; i < count; ++i)
+        route_.push_back(start + (goal - start) * (static_cast<double>(i) / count));
+      route_.push_back(goal);
+    }
     if (route_.size() < 2) {
       state("BLOCKED");
       return;
@@ -546,9 +621,18 @@ class LocalPlanner : public rclcpp::Node {
       state("BLOCKED");
     Plan out;
     std::size_t end = 0;
+    // The vehicle interface stores PathPoint in floats, fits the waypoints
+    // at z=0.2 and drops that row before optimizing XY. The goal has z=0.
+    const Eigen::Vector3d solver_start(pose.x, pose.y, 0.0);
+    for (auto &point : reference) {
+      point.x() = static_cast<float>(point.x());
+      point.y() = static_cast<float>(point.y());
+      point.z() = 0.2;
+    }
     // parameterizeToBspline needs at least four input points.
     const bool planned = reference.size() >= 4 &&
-        planner_.plan(start, start_velocity, start_acceleration, reference.back(), reference);
+        planner_.plan(solver_start, start_velocity, start_acceleration,
+                      Eigen::Vector3d(reference.back().x(), reference.back().y(), 0.), reference);
     if (planned) {
       auto spline = planner_.trajectory();
       const double duration = spline.getTimeSum();
@@ -567,15 +651,18 @@ class LocalPlanner : public rclcpp::Node {
       alignPlanStart(out, start);
       anchorExecutionStart(out, start);
     }
-    if (following) {
+    if (planned)
+      end = safePrefixEnd(out, start);
+    // Only a clear replacement suppresses further upstream replanning.
+    // Activate it before the next collision check can skip this tick.
+    // A partially blocked fit can still provide a standby prefix.
+    if (following && (!planned || end == 0 || !collision_free())) {
       if (planned)
         standby_plan_ = std::move(out);
-      recordSolverInput(start, start_velocity, reference, obstacles, planned);
+      recordSolverInput(yaw, solver_start, start_velocity, reference, obstacles, planned);
       state("ACTIVE");
       return;
     }
-    if (planned)
-      end = safePrefixEnd(out, start);
     if (end == 0) {
       const bool used_standby = resumePlan(standby_plan_, start, execution, false);
       const bool retained = used_standby || resumePlan(last_successful_plan_, start, execution, true);
@@ -584,7 +671,7 @@ class LocalPlanner : public rclcpp::Node {
       if (planned)
         standby_plan_ = std::move(out);
       const bool terminal = !retained && retryBudgetExhausted();
-      recordSolverInput(start, start_velocity, reference, obstacles, planned, retained || terminal);
+      recordSolverInput(yaw, solver_start, start_velocity, reference, obstacles, planned, retained || terminal);
       if (retained) {
         failure_since_ = -1.0;
       } else if (terminal) {
@@ -596,15 +683,17 @@ class LocalPlanner : public rclcpp::Node {
       return;
     }
     failure_since_ = -1.0;
-    recordSolverInput(start, start_velocity, reference, obstacles, true);
+    recordSolverInput(yaw, solver_start, start_velocity, reference, obstacles, true);
     standby_plan_ = Plan{};
     publishPrefix(std::move(out), end);
   }
 
 public:
   LocalPlanner() : Node("ego_planner_2d_go2") {
+    terrain_projection_ = declare_parameter("terrain_projection", false);
     use_reference_path_ = declare_parameter("use_reference_path", false);
     debug_input_directory_ = declare_parameter("debug_input_directory", std::string());
+    debug_all_attempts_ = declare_parameter("debug_all_attempts", false);
     if (!debug_input_directory_.empty())
       std::filesystem::create_directories(debug_input_directory_);
     frame_ = declare_parameter("global_frame", std::string("map"));
@@ -614,7 +703,7 @@ public:
     if (!std::isfinite(horizon_) || horizon_ < 0.0 || horizon_ > kObservationRadius ||
         !std::isfinite(acc) || acc <= 0.0 || !std::isfinite(vmax_) || vmax_ <= 0.0)
       throw std::invalid_argument("Invalid motion limits");
-    solver_retry_seconds_ = declare_parameter("solver_retry_seconds", 5.0);
+    solver_retry_seconds_ = declare_parameter("solver_retry_seconds", 2.0);
     if (!std::isfinite(solver_retry_seconds_) || solver_retry_seconds_ <= 0.0)
       throw std::invalid_argument("solver_retry_seconds must be finite and positive");
     cloud_timeout_ = declare_parameter("cloud_timeout", 1.0);
