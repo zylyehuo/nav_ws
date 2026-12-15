@@ -90,7 +90,7 @@ class TerrainAssist:
                 if len(samples) < 10:
                     continue
                 current = np.median(samples)
-                if previous is not None and previous - current > 0.027:
+                if previous is not None and previous - current > 0.020:
                     # A single lateral return while turning can come from
                     # an adjacent tread. Wait for a second, distinct scan.
                     if 0.0 < stamp - self.drop_candidate < 0.25:
@@ -146,9 +146,13 @@ class TerrainAssist:
         # The second confirming scan can arrive only half a metre before
         # the edge. Reach the extended stance within one stride (0.32 s
         # at 50 Hz), then ease out once the rear feet have crossed.
-        self.drop += np.clip(float(descending) - self.drop, -0.03, 0.065)
-        if stride[0] > 0.45:
-            stride[0] = (1.0 - self.drop) * stride[0] + self.drop * 0.45
+        # The extended posture lengthens the step. Shorten it during
+        # braking and settle promptly when the controller requests zero.
+        release = 0.06 if speed < 0.05 else 0.03
+        self.drop += np.clip(float(descending) - self.drop, -release, 0.065)
+        if stride[0] > 0.:
+            capped = min(0.40, 0.65 * stride[0])
+            stride[0] += self.drop * (capped - stride[0])
         # Test for static stance independently of the speed caps. A slow
         # request can stall on the same riser as a fast one. Apply the
         # restart after the climbing cadence so it cannot be overwritten.
@@ -198,9 +202,19 @@ class TerrainAssist:
         if self.drop > 0.1 and self.level <= 0.1 and command[0] > 0.05:
             for thigh in (1, 4, 7, 10):
                 knee = thigh + 1
-                if (dq[knee] > 0.5 and q[knee] + 0.04 * dq[knee] > -1.15
-                        and q[thigh] + 0.04 * dq[thigh] < 0.50):
-                    target[thigh] += self.drop * max(0.0, 0.60 - target[thigh])
+                # Allow three policy ticks for braking. When the knee
+                # reaches its extension stop, velocity drops to zero
+                # before touchdown. Keep the thigh guard through this
+                # interval instead of releasing it on predicted overshoot.
+                extending = dq[knee] > 0.5 and q[knee] + 0.06 * dq[knee] > -1.15
+                # Keep the shank nearly vertical while passing the lip,
+                # including the brief re-flexion on a loaded foot.
+                extended = q[knee] > -1.05
+                fast_swing = dq[thigh] < -5. and dq[knee] > 0.5 and q[knee] > -1.65
+                if ((extending or extended or fast_swing)
+                        and q[thigh] + 0.04 * min(0., dq[thigh]) < 0.50):
+                    brake = 0.60 + 0.15 * np.clip((q[knee] + 1.40) / 0.30, 0., 1.)
+                    target[thigh] += self.drop * max(0.0, brake - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
             self.trailing_since = {7: None, 10: None}
             return
@@ -218,9 +232,9 @@ class TerrainAssist:
             target[thigh - 1] = np.clip(target[thigh - 1], -0.55, 0.55)
             # Once the foot is lifted, further rearward rotation folds
             # it under the trunk instead of clearing the edge.
-            if q[knee] < -2.0 and q[thigh] > 1.1 and dq[thigh] > 0.0:
+            if q[thigh] > 1.1 and dq[thigh] > 0.0:
                 target[thigh] = min(target[thigh], 1.10)
-            if q[thigh] + 0.04 * dq[thigh] < 0.35 and q[thigh + 1] < -1.5:
+            if q[thigh] + 0.04 * dq[thigh] < 0.35 and (q[knee] < -1.5 or dq[thigh] < -5.):
                 target[thigh] = max(target[thigh], 0.55)
         # With equal link lengths thigh + knee/2 is the hip-to-foot angle.
         # Flex a trailing, nearly extended hind leg to lift it over a riser.
@@ -245,7 +259,11 @@ class TerrainAssist:
                 # actually comes back beneath the hip.
                 lift = min(1., (self.tick - since - 0.8) / 0.25)
                 target[thigh + 1] = min(target[thigh + 1], -1.85 - 0.40 * lift)
-                target[thigh] = min(target[thigh], 1.45 - 0.45 * lift)
+                # Lift before swinging. Driving the thigh forward with
+                # the foot still against the riser forces the body back.
+                swing = np.clip((-q[thigh + 1] - 1.70) / 0.25, 0., 1.)
+                folded = np.clip(q[thigh] + 0.10, 1.30, 1.55)
+                goal = (1. - swing) * folded + swing * 0.95
                 # If the diagonal front leg stays folded, the planted
                 # rear foot cannot unload. Set the diagonal foot down
                 # before retrying, easing in and out over a stride.
@@ -253,19 +271,38 @@ class TerrainAssist:
                     front = 4 if thigh == 7 else 1
                     phase = (self.tick - since - 1.25) % 0.8
                     weight = np.clip(min(phase, 0.5 - phase) / 0.16, 0., 1.)
+                    # A loaded knee may never attain the free-swing
+                    # angle. Bound that wait while the diagonal foot is
+                    # down so repeated attempts cannot rock in place.
+                    if self.tick - since > 2.05:
+                        swing = max(swing, np.clip(min(phase - .15, .58 - phase) / .12, 0., 1.))
+                        goal = (1. - swing) * folded + swing * .75
+                    target[thigh] = goal
                     hip = front - 1
                     target[hip] += weight * (np.clip(target[hip], -.20, .20) - target[hip])
+                    # Extend beneath the shoulder. Extending a leg
+                    # driven behind the shoulder tips the trunk sideways.
+                    target[front] += weight * (np.clip(target[front], .45, .85) - target[front])
                     target[front + 1] += weight * max(0., -1.20 - target[front + 1])
+                else:
+                    target[thigh] = min(target[thigh], 1.45 - 0.45 * lift)
             # Preserve rear support when the trunk starts tipping back.
             # A hard knee flexion here can slide both front feet downhill.
-            if self.gravity[0] < -0.36:
-                support = np.clip((-self.gravity[0] - 0.36) / 0.07, 0., 1.)
-                target[thigh + 1] = max(target[thigh + 1], -2.25 + 0.60 * support)
+            # Also support the downhill leg if a lateral lean develops.
+            side = 1. if thigh == 7 else -1.
+            support = max((-self.gravity[0] - 0.36) / 0.07,
+                          (-side * self.gravity[1] - 0.14) / 0.04)
+            if support > 0.:
+                target[thigh + 1] = max(target[thigh + 1], -2.25 + 0.60 * min(1., support))
+            # If the leg is already reaching behind the tread, retract
+            # it before the calf is pulled against the next edge.
+            if angle > .75 and q[thigh] + .04 * dq[thigh] > 1.60:
+                target[thigh] = min(target[thigh], 1.)
+                target[thigh + 1] = min(target[thigh + 1], -2.)
             # On a cross-slope the downhill hip can adduct under load.
             # Do not keep folding that supporting knee as it collapses.
-            inward = 1.0 if thigh == 7 else -1.0
-            if inward * q[thigh - 1] > 0.30:
-                target[thigh - 1] = inward * min(0.20, inward * target[thigh - 1])
+            if side * q[thigh - 1] > 0.30:
+                target[thigh - 1] = side * min(0.20, side * target[thigh - 1])
                 target[thigh + 1] = max(target[thigh + 1], -1.85)
 
 

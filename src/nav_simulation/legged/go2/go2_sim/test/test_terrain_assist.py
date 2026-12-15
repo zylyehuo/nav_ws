@@ -71,7 +71,7 @@ class GaitTest(unittest.TestCase):
         self.p[:, 1] = -0.33
         for i in range(2):
             self.msg.header.stamp.nanosec = i * 100000000
-            self.scan(np.repeat([-0.45, -0.49], 10))
+            self.scan(np.repeat([-0.45, -0.474], 10))
         self.assertEqual(self.a.last_drop, 1.1)
 
     def test_descending_edge(self):
@@ -85,7 +85,7 @@ class GaitTest(unittest.TestCase):
         self.scan(np.repeat([-0.44, -0.48], 10))
         for i in range(16):
             stride, _ = self.a.references(1.1 + 0.02 * i, self.g, self.cmd, np.zeros(12))
-        self.assertAlmostEqual(stride[0], 0.45)
+        self.assertAlmostEqual(stride[0], 0.40)
         self.assertEqual(self.a.drop, 1)
         self.assertEqual(self.a.level, 0)
         q = np.tile([0.0, 0.8, -1.5], 4)
@@ -114,12 +114,38 @@ class GaitTest(unittest.TestCase):
         u = q.copy()
         u[4:6] = [0.38, -0.91]
         self.a.constrain(self.cmd, q, dq, u)
-        self.assertAlmostEqual(u[4], 0.6)
+        self.assertAlmostEqual(u[4], 0.75)
         self.assertAlmostEqual(u[5], -0.91)
         np.testing.assert_array_equal(u[6:], q[6:])
         u = q.copy()
         self.a.constrain(self.cmd, q, np.zeros(12), u)
         np.testing.assert_array_equal(u, q)
+
+    def test_thigh_braking_through_knee_stop(self):
+        self.a.drop = 1.
+        q = np.tile([0., 0.8, -1.5], 4)
+        for thigh, knee, dt, dk in ((.21, -1.50, -5.46, 7.63),
+                                   (.26, -1.09, 7.02, 3.07),
+                                   (.32, -.84, 7.15, 0.),
+                                   (.45, -1.55, -7.51, 3.05),
+                                   (.38, -.85, 5.59, -11.17)):
+            q[1:3] = [thigh, knee]
+            dq = np.zeros(12)
+            dq[1:3] = [dt, dk]
+            u = q.copy()
+            self.a.constrain(self.cmd, q, dq, u)
+            self.assertAlmostEqual(u[1], .60 if knee < -1.4 else .75)
+            self.assertAlmostEqual(u[2], knee)
+
+    def test_braking_after_descent(self):
+        self.a.drop = 1.
+        self.a.last_drop = 1.
+        v, _ = self.a.references(1., self.g, np.array([.34,.04,-.12]), np.ones(12))
+        self.assertAlmostEqual(v[0], .221)
+        for i in range(17):
+            v, _ = self.a.references(1.02 + i * .02, self.g, np.zeros(3), np.zeros(12))
+        np.testing.assert_array_equal(v, np.zeros(3))
+        self.assertEqual(self.a.drop, 0.)
 
     def test_early_landing(self):
         self.a.drop = 1.0
@@ -314,6 +340,70 @@ class GaitTest(unittest.TestCase):
         self.assertAlmostEqual(u[3], .2)
         self.assertAlmostEqual(u[5], -1.2)
         np.testing.assert_array_equal(u[:3], q[:3])
+
+    def test_lateral_support(self):
+        self.a.level = 1.
+        self.a.gravity = np.array([-.34, -.18, -.92])
+        q = np.tile([0., .8, -1.5], 4)
+        u = q.copy()
+        u[8] = u[11] = -2.25
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertAlmostEqual(u[8], -1.65)
+        self.assertAlmostEqual(u[11], -2.25)
+
+    def test_diagonal_recovery_prevents_rearward_front_swing(self):
+        self.a.level = 1.
+        self.a.tick = 2.5
+        self.a.trailing_since[7] = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.4, -1.54]
+        q[1:3] = [.38, -.84]
+        u = q.copy()
+        u[4:6] = [2.57, -2.05]
+        u[1] = -.54
+        dq = np.zeros(12)
+        dq[1] = -16.98
+        self.a.constrain(self.cmd, q, dq, u)
+        self.assertAlmostEqual(u[1], .55)
+        self.assertAlmostEqual(u[4], .85)
+        self.assertAlmostEqual(u[5], -1.20)
+
+    def test_lift_before_swing(self):
+        self.a.level = 1.
+        self.a.tick = 2.5
+        self.a.trailing_since[7] = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.38, -1.67]
+        u = q.copy()
+        u[7] = .45
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertGreater(u[7], q[7])
+        self.assertLess(u[8], q[8])
+        q[8] = -1.98
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertLess(u[7], q[7])
+
+    def test_trailing_calf_clearance_on_rise(self):
+        self.a.level = 1.
+        self.a.gravity = np.array([-.48, .21, -.85])
+        q = np.tile([0., .8, -1.5], 4)
+        q[10:12] = [1.84, -1.68]
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertAlmostEqual(u[10], 1.)
+        self.assertAlmostEqual(u[11], -2.)
+
+    def test_bounded_wait_for_loaded_knee(self):
+        self.a.level = 1.
+        self.a.tick = 3.35
+        self.a.trailing_since[7] = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.62, -1.75]
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertAlmostEqual(u[7], .75)
+        self.assertAlmostEqual(u[8], -2.25)
+        self.assertAlmostEqual(u[5], -1.2)
 
     def test_rise_decay(self):
         self.scan(-0.33)
