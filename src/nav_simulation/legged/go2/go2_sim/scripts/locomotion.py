@@ -143,6 +143,11 @@ class TerrainAssist:
         age = t - self.last_rise
         active = 0 <= age < (3.5 if gravity[0] < -0.1 else 2.8) and command[0] >= 0.0
         self.level += np.clip(float(active) - self.level, -0.05, 0.06)
+        # At the top the lidar can already see a lower surface on
+        # the landing while the hind feet are still climbing. Wait for
+        # a fresh observation after the trunk levels out.
+        if gravity[0] < -.18:
+            self.last_drop = self.drop_candidate = -float("inf")
         descending = 0 <= t - self.last_drop < 3.6 and command[0] > 0.05 and not active
         # The second confirming scan can arrive only half a metre before
         # the edge. Reach the extended stance within one stride (0.32 s
@@ -163,12 +168,19 @@ class TerrainAssist:
                 stride[0] = min(command[0], stride[0] + extra)
             elif self.level > 0.1 and abs(command[1]) < command[0]:
                 stride[0] += self.level * min(extra, max(0., 0.62 - stride[0]))
+        # Reducing only the forward component changes the commanded
+        # heading on turns. Scale the lateral component as well when
+        # terrain assistance shortens the stride.
+        if 0. < stride[0] < command[0]:
+            stride[1] *= stride[0] / command[0]
         # If the speed ramp did not restart a step, progressively
         # unload a trailing hind foot until the joints move again.
         self.unload = np.clip((still - 0.8) / 0.2, 0.0, 1.0)
         # Request more front clearance on approach. Unload the correction
         # as the measured trunk pitch follows the rise.
-        pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
+        # Renew shoulder clearance as the trunk levels between treads.
+        # Unload again once the body follows the slope.
+        pitch = (0.11 + 0.10 * np.clip((gravity[0] + 0.20) / 0.15, 0, 1)) * self.level
         # Near 25 degrees of nose-up pitch the rear legs carry most of
         # the load. Restore the true inclination to the balance policy.
         pitch *= np.clip((gravity[0] + 0.43) / 0.07, 0., 1.)
@@ -176,6 +188,12 @@ class TerrainAssist:
         g[0] = np.cos(pitch) * gravity[0] - np.sin(pitch) * gravity[2]
         g[2] = np.cos(pitch) * gravity[2] + np.sin(pitch) * gravity[0]
         return stride, g
+
+    def ready_to_stand(self):
+        # The fixed stance assumes a level support plane. On a stair,
+        # keep balancing with zero velocity instead of locking the legs.
+        return (self.gravity is not None and max(abs(self.gravity[:2])) < .10
+                and self.level == 0. and self.drop == 0.)
 
     def stance(self, rest):
         # A longer leg reduces the angle of the shank on a down-step.
@@ -198,8 +216,8 @@ class TerrainAssist:
     def constrain(self, command, q, dq, target):
         # An extending leg can reach past a downward lip with the foot
         # clear but the backward-sloping shank still above the edge.
-        # Brake forward thigh swing before touchdown, leaving the policy
-        # in control of the knee and of legs already bearing weight.
+        # Brake forward thigh swing and keep the shank upright during
+        # the transition from touchdown to load bearing.
         if self.drop > 0.1 and self.level <= 0.1 and command[0] > 0.05:
             for thigh in (1, 4, 7, 10):
                 knee = thigh + 1
@@ -219,10 +237,29 @@ class TerrainAssist:
                 # carry the shank past the edge before knee extension.
                 if thigh < 6 and q[thigh] < .60 and dq[thigh] < 0.:
                     target[thigh] += self.drop * max(0., .55 - target[thigh])
+                # Near touchdown an extension request beyond the knee
+                # stop cannot counteract a forward thigh target. Limit
+                # the requested shank inclination using the actual stop.
+                if q[knee] > -1.10 and target[knee] > -0.84 and q[thigh] < .65:
+                    target[thigh] += self.drop * max(0., .55 - target[thigh])
                 if ((extending or extended or fast_swing)
                         and q[thigh] + 0.04 * min(0., dq[thigh]) < 0.56):
                     brake = 0.60 + 0.15 * np.clip((q[knee] + 1.40) / 0.30, 0., 1.)
                     target[thigh] += self.drop * max(0.0, brake - target[thigh])
+                # As the foot rolls off a lip the knee can flex again
+                # under load. A thigh correction alone cannot overcome
+                # this. Maintain extension until the shank is upright.
+                shank = q[thigh] + q[knee] + np.arcsin(np.clip(self.gravity[0], -1., 1.))
+                if (q[knee] > -1.0 and .40 < q[thigh] < .65 and shank < -.30
+                        and dq[knee] < 0. and dq[thigh] > 0.):
+                    target[knee] += self.drop * max(0., -.60 - target[knee])
+                # Release the back-swing of a loaded leg. Forcing the
+                # thigh farther back here pitches the trunk forward.
+                if q[thigh] > .85 and q[knee] > -1.10:
+                    target[knee] = min(target[knee], -.84)
+                if (thigh < 6 and q[knee] > -1.30 and q[thigh] < .56
+                        and target[knee] > max(-1.10, q[knee])):
+                    target[thigh] += self.drop * max(0., .70 - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
             self.trailing_since = {7: None, 10: None}
             return
@@ -305,33 +342,64 @@ class TerrainAssist:
             # If the leg is already reaching behind the tread, retract
             # it before the calf is pulled against the next edge.
             if angle > .75 and q[thigh] + .04 * dq[thigh] > 1.60:
-                target[thigh] = min(target[thigh], 1.)
-                target[thigh + 1] = min(target[thigh + 1], -2.)
+                if q[thigh + 1] > -1.40 and dq[thigh + 1] >= 0.:
+                    # An extended leg still straightening against the
+                    # riser needs vertical clearance before retraction.
+                    target[thigh] = 1.40
+                    target[thigh + 1] = -2.45
+                else:
+                    target[thigh] = min(target[thigh], 1.)
+                    target[thigh + 1] = min(target[thigh + 1], -2.)
             # On a cross-slope the downhill hip can adduct under load.
             # Do not keep folding that supporting knee as it collapses.
             if side * q[thigh - 1] > 0.30:
                 target[thigh - 1] = side * min(0.20, side * target[thigh - 1])
                 target[thigh + 1] = max(target[thigh + 1], -1.85)
 
-        # During a failed toe-off the policy can keep driving a fully
-        # splayed leg past the knee limit even after the thigh brake.
+        # During a failed toe-off the policy may drive the front knee
+        # past its limit even with a neutral hip abduction angle.
         # Anticipate the fold by two policy ticks. At the measured
         # toe-off speed, reacting only after the fold leaves the trunk
         # pitching forward before support can be established.
         for thigh in (1, 4):
             knee = thigh + 1
-            if abs(target[thigh - 1]) < 0.55 or target[knee] >= -2.72:
+            # Do not start a large rearward swing on the low side
+            # during pronounced roll. The shoulder needs support before
+            # joint velocity can reveal the impending collapse.
+            low_side = self.gravity[1] if thigh == 4 else -self.gravity[1]
+            if low_side > .20:
+                # Keep the low-side foot outside the trunk centreline.
+                # A sudden inward hip target narrows the support base
+                # just as the trunk is rolling onto that foot.
+                inward = 1. if thigh == 1 else -1.
+                target[thigh - 1] = inward * min(.10, inward * target[thigh - 1])
+            if low_side > .30 and target[thigh] > 1.10 and target[knee] < -1.80:
+                target[thigh] = .90
+                target[knee] = -1.55
+            # A near-vertical front leg flexing against a riser must
+            # clear the lip before it can carry weight. Fold first, then
+            # reach forward while the foot is still above the tread.
+            if (self.tick - self.front_support[thigh] >= .12
+                    and -.18 < self.gravity[0] < .035 and target[knee] < -1.8
+                    and .75 < q[thigh] < 1.16 and -2.12 < q[knee] < -1.5
+                    and q[thigh] + .5 * q[knee] > -.08 and abs(dq[knee]) < 4.):
+                target[knee] = -2.45
+                target[thigh] = .92 if q[knee] < -1.85 else 1.13
+                continue
+            if target[knee] >= -2.72:
                 continue
             # A single tick of support reverses the measured velocity,
             # but the policy may still be demanding the same extreme
             # fold. Hold through that reversal, only while saturated.
             folding = (q[knee] < -1.75 and q[knee] + .04 * min(dq[knee], 0.) < -2.10
                        and q[thigh] + .04 * max(dq[thigh], 0.) > 1.10)
-            if folding:
+            if folding or 0. <= self.tick - self.front_support[thigh] < .12:
                 self.front_support[thigh] = self.tick
-            if 0. <= self.tick - self.front_support[thigh] < .12:
-                target[knee] = -1.65
-                target[thigh] = min(target[thigh], 0.90)
+                # Lower the front foot if the measured trunk has
+                # already started pitching down against the step.
+                tip = np.clip(self.gravity[0] / .10, 0., 1.)
+                target[knee] = -1.65 + .35 * tip
+                target[thigh] = min(target[thigh], 0.90 - .25 * tip)
 
 
 class Locomotion(Node):
@@ -460,6 +528,8 @@ class Locomotion(Node):
                 self.policy_active = True
         else:
             if self.idle_since is None:
+                self.idle_since = t
+            if self.assist and not self.assist.ready_to_stand():
                 self.idle_since = t
             if self.policy_active and t - self.idle_since >= 0.5:
                 # Unitree's fixed-stand transition interpolates joint targets;
