@@ -17,6 +17,27 @@ from std_msgs.msg import String
 from ament_index_python.packages import get_package_share_directory
 
 
+class StepRestart:
+    """Request a step only when a slow translation leaves the joints idle."""
+
+    def __init__(self):
+        self.since = None
+
+    def command(self, t, command, dq):
+        speed = np.linalg.norm(command[:2])
+        if not (.07 < speed < .21 and abs(command[2]) < .35 and np.max(np.abs(dq)) < .5):
+            self.since = None
+            return command
+        if self.since is None or t < self.since:
+            self.since = t
+        # Match the terrain adapter's minimum walking request. Keep
+        # the actual controller command and an explicit stop intact.
+        ramp = np.clip((t - self.since - .15) / .10, 0., 1.)
+        stride = command.copy()
+        stride[:2] *= 1. + ramp * (.21 / speed - 1.)
+        return stride
+
+
 class TerrainAssist:
     """Adapt the policy's pitch reference and joint targets on detected rises.
 
@@ -441,6 +462,7 @@ class Locomotion(Node):
         self.scale = np.array(self.cfg["action_scale"], dtype=np.float32)
         self.action = np.zeros(12, dtype=np.float32)
         self.history = np.zeros((6, 45), dtype=np.float32)
+        self.restart = StepRestart() if policy_name == "robot_lab" else None
         self.assist = None
         if self.declare_parameter("terrain_assist", False).value:
             if policy_name != "robot_lab" or self.names != sdk_names:
@@ -480,6 +502,8 @@ class Locomotion(Node):
             return
         t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
         if t < self.last_step:
+            if self.restart:
+                self.restart.since = None
             if self.assist:
                 self.assist.reset()
             self.start = None
@@ -522,6 +546,8 @@ class Locomotion(Node):
         policy_command = command
         if self.assist:
             policy_command, gravity = self.assist.references(t, gravity, command, dq)
+        elif self.restart:
+            policy_command = self.restart.command(t, command, dq)
         centre = self.assist.stance(self.rest) if self.assist else self.rest
         terms = {
             "commands": policy_command * np.array(self.cfg["commands_scale"]),

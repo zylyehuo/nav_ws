@@ -11,6 +11,30 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
 
+class StepRestartTest(unittest.TestCase):
+    def test_reverse_request_starts_after_stillness(self):
+        restart = mod.StepRestart()
+        cmd = np.array([-.126, -.027, -.008])
+        dq = np.zeros(12)
+        np.testing.assert_array_equal(restart.command(1., cmd, dq), cmd)
+        stride = restart.command(1.26, cmd, dq)
+        self.assertAlmostEqual(np.linalg.norm(stride[:2]), .21)
+        self.assertAlmostEqual(stride[1]/stride[0], cmd[1]/cmd[0])
+        self.assertEqual(stride[2], cmd[2])
+        np.testing.assert_array_equal(restart.command(1.28, cmd, dq+1.), cmd)
+        np.testing.assert_array_equal(restart.command(1.30, cmd, dq), cmd)
+
+    def test_stop_turn_and_clock_reset(self):
+        for interrupt in (np.zeros(3), np.array([.15, 0., .5]), np.array([1., 0., 0.])):
+            restart = mod.StepRestart()
+            cmd = np.array([.15, 0., 0.])
+            dq = np.zeros(12)
+            restart.command(1., cmd, dq)
+            np.testing.assert_array_equal(restart.command(1.3, interrupt, dq), interrupt)
+            np.testing.assert_array_equal(restart.command(1.4, cmd, dq), cmd)
+            np.testing.assert_array_equal(restart.command(.2, cmd, dq), cmd)
+
+
 class GaitTest(unittest.TestCase):
     def create_subscription(self, *args):
         self.assertEqual(args[1], "utlidar/cloud")
