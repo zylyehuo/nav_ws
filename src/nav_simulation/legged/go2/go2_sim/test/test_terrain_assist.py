@@ -383,6 +383,20 @@ class GaitTest(unittest.TestCase):
         self.assertAlmostEqual(u[5], -1.2)
         np.testing.assert_array_equal(u[:3], q[:3])
 
+    def test_hind_lift_before_retrying_swing(self):
+        self.a.level = 1.
+        self.a.tick = 3.35
+        self.a.trailing_since[7] = 1.
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.40, -1.55]
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_allclose(u[7:9], [1.50, -2.65])
+        q[8] = -1.90
+        u = q.copy()
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        self.assertAlmostEqual(u[7], .75)
+
     def test_lateral_support(self):
         self.a.level = 1.
         self.a.gravity = np.array([-.34, -.18, -.92])

@@ -320,7 +320,14 @@ class TerrainAssist:
                     # angle. Bound that wait while the diagonal foot is
                     # down so repeated attempts cannot rock in place.
                     if self.tick - since > 2.05:
-                        swing = max(swing, np.clip(min(phase - .15, .58 - phase) / .12, 0., 1.))
+                        # If a planted toe is still below the edge,
+                        # strengthen the lift before pulling it forward.
+                        # A hard pull on an extended leg drives the base
+                        # backwards and can unseat both front feet.
+                        flex = np.clip((-q[thigh + 1] - 1.55) / .20, 0., 1.)
+                        bend = .40 * weight * (1. - flex)
+                        target[thigh + 1] = min(target[thigh + 1], -2.25 - bend)
+                        swing = max(swing, flex * np.clip(min(phase - .15, .58 - phase) / .12, 0., 1.))
                         goal = (1. - swing) * folded + swing * .75
                     target[thigh] = goal
                     hip = front - 1
