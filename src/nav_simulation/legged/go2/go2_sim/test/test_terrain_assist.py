@@ -62,6 +62,18 @@ class GaitTest(unittest.TestCase):
         self.a.reset()
         self.assertEqual(self.a.travel_angle, 0.)
 
+    def test_far_edge(self):
+        self.p[:, 0] += 0.66
+        self.scan(-0.33)
+        self.assertLess(self.a.last_rise, 0.)
+        self.p[:10, 0] = 1.41
+        self.p[10:, 0] = 1.53
+        self.p[:, 1] = -0.33
+        for i in range(2):
+            self.msg.header.stamp.nanosec = i * 100000000
+            self.scan(np.repeat([-0.45, -0.49], 10))
+        self.assertEqual(self.a.last_drop, 1.1)
+
     def test_descending_edge(self):
         self.p[:10, 0] = 0.57
         self.p[10:, 0] = 0.81
@@ -227,6 +239,54 @@ class GaitTest(unittest.TestCase):
         self.assertEqual(self.a.unload, 0)
         self.a.reset()
         self.assertEqual(self.a.unload, 0)
+
+    def test_static_rise_with_small_forward_request(self):
+        self.scan(-0.33)
+        cmd = np.array([0.16, 0.05, -0.05])
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9] = [1.36, -1.29]
+        for i in range(60):
+            stride, _ = self.a.references(1 + i * 0.02, self.g, cmd, np.zeros(12))
+        self.assertAlmostEqual(stride[0], 0.62)
+        u = q.copy()
+        self.a.constrain(cmd, q, np.zeros(12), u)
+        self.assertAlmostEqual(u[8], -2.25)
+        stride, _ = self.a.references(2.21, self.g, np.zeros(3), np.zeros(12))
+        np.testing.assert_array_equal(stride, np.zeros(3))
+        self.assertEqual(self.a.unload, 0.)
+
+    def test_rocking_hind_leg(self):
+        self.scan(-0.33)
+        cmd = np.array([0.18, 0.02, -0.02])
+        q = np.tile([0., .8, -1.5], 4)
+        q[7:9], q[10:12] = [1.41, -1.35], [1.53, -2.10]
+        for i in range(60):
+            dq = np.full(12, (-1.)**i)
+            self.a.references(1 + i * 0.02, np.array([-.33, -.13, -.935]), cmd, dq)
+            u = q.copy()
+            self.a.constrain(cmd, q, dq, u)
+        self.assertAlmostEqual(u[8], -2.25)
+        np.testing.assert_array_equal(u[10:], q[10:])
+        q[7:9] = [1.29, -1.52]
+        u = q.copy()
+        self.a.constrain(cmd, q, dq, u)
+        self.assertAlmostEqual(u[8], -2.25)
+        q[7] = 0.9
+        u = q.copy()
+        self.a.constrain(cmd, q, dq, u)
+        self.assertIsNone(self.a.trailing_since[7])
+        np.testing.assert_array_equal(u[7:9], q[7:9])
+
+    def test_folded_hind_support(self):
+        self.a.level = 1.
+        for hip, sign in ((6, 1.), (9, -1.)):
+            q = np.tile([0., .8, -1.5], 4)
+            q[hip:hip+3] = [.43 * sign, 1.29, -1.41]
+            u = q.copy()
+            u[hip+2] = -3.57
+            self.a.constrain(self.cmd, q, np.zeros(12), u)
+            self.assertAlmostEqual(u[hip], sign * .2)
+            self.assertAlmostEqual(u[hip+2], -1.85)
 
     def test_rise_decay(self):
         self.scan(-0.33)

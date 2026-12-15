@@ -37,11 +37,12 @@ class TerrainAssist:
         self.last_drop = -float("inf")
         self.drop_candidate = -float("inf")
         self.drop = 0.0
-        self.quiet_since = None
         self.restart_speed = 0.0
         self.level = 0.0
         self.stance_since = None
         self.unload = 0.0
+        self.trailing_since = {7: None, 10: None}
+        self.tick = 0.0
 
     def scan(self, msg):
         if self.gravity is None or msg.header.frame_id != "utlidar_lidar":
@@ -57,11 +58,11 @@ class TerrainAssist:
         ):
             return
         points = np.frombuffer(msg.data, dtype="<f4").reshape(-1, 8)
-        box = points[(points[:, 0] > 0.34) & (points[:, 0] < 1.1) & (abs(points[:, 1]) < 0.65), :3]
+        box = points[(points[:, 0] > 0.34) & (points[:, 0] < 1.6) & (abs(points[:, 1]) < 0.65), :3]
         g = self.gravity
         height = -box[:, 0] * g[0] - box[:, 1] * g[1] - (box[:, 2] + 0.15) * g[2]
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        raised = box[(height > -0.245) & (height < -0.045)]
+        raised = box[(box[:, 0] < 1.1) & (height > -0.245) & (height < -0.045)]
         # During a turn the leading front foot can reach the next step
         # before the trunk faces it. Also check the direction of travel.
         def spans_path(angle):
@@ -82,7 +83,9 @@ class TerrainAssist:
             mask = support & (side * box[:, 1] > 0)
             x, z = box[mask, 0], height[mask]
             previous = None
-            for centre in (0.45, 0.57, 0.69, 0.81, 0.93, 1.05):
+            # Look farther for drops to allow two scans, a stride to
+            # extend the legs and time to brake before the leading foot.
+            for centre in (0.45, 0.57, 0.69, 0.81, 0.93, 1.05, 1.17, 1.29, 1.41, 1.53):
                 samples = z[abs(x - centre) < 0.06]
                 if len(samples) < 10:
                     continue
@@ -98,6 +101,7 @@ class TerrainAssist:
         self.drop_candidate = -float("inf")
 
     def references(self, t, gravity, command, dq):
+        self.tick = t
         self.gravity = gravity
         self.travel_angle = (np.clip(np.arctan2(command[1], command[0]), -0.5, 0.5)
                              if command[0] > 0.15 else 0.0)
@@ -110,18 +114,21 @@ class TerrainAssist:
         # The policy can settle into static balance on a step even with
         # a forward command. Ramp up the walking request only after measured
         # joint motion has ceased, and release it as soon as stepping resumes.
-        if command[0] > 0.07 and speed < 0.62 and abs(command[2]) < 0.35:
-            if np.max(np.abs(dq)) < 0.5:
-                if self.quiet_since is None:
-                    self.quiet_since = t
-            else:
-                self.quiet_since = None
-            quiet = self.quiet_since is not None and t - self.quiet_since > 0.25
+        forward = command[0] > 0.07 and abs(command[2]) < 0.35
+        if not forward:
+            self.trailing_since = {7: None, 10: None}
+        if forward and np.max(np.abs(dq)) < 0.5:
+            if self.stance_since is None or t < self.stance_since:
+                self.stance_since = t
+        else:
+            self.stance_since = None
+        still = 0.0 if self.stance_since is None else t - self.stance_since
+        if forward and speed < 0.62:
+            quiet = still > 0.25
             self.restart_speed = np.clip(self.restart_speed + (0.02 if quiet else -0.01), 0, 0.55)
             if self.restart_speed > 0.0:
                 stride[:2] *= min(0.62, max(speed, 0.21) + self.restart_speed) / max(speed, 0.21)
         else:
-            self.quiet_since = None
             self.restart_speed = 0.0
         # On a rise the policy can rock against the riser with active
         # joints but no forward step. Maintain the climbing cadence as
@@ -142,21 +149,18 @@ class TerrainAssist:
         self.drop += np.clip(float(descending) - self.drop, -0.03, 0.065)
         if stride[0] > 0.45:
             stride[0] = (1.0 - self.drop) * stride[0] + self.drop * 0.45
-        # A large request can still become a static stance after the
-        # terrain speed cap. Release that cap gradually while all joints
-        # remain quiet. Never exceed the requested speed or override a stop.
-        if (command[0] > stride[0] and command[0] > 0.5 and abs(command[2]) < 0.35
-                and np.max(np.abs(dq)) < 0.5):
-            if self.stance_since is None or t < self.stance_since:
-                self.stance_since = t
-            extra = np.clip(t - self.stance_since - 0.5, 0.0, 0.30)
-            stride[0] = min(command[0], stride[0] + extra)
-            # If the speed ramp did not restart a step, progressively
-            # unload a trailing hind foot until the joints move again.
-            self.unload = np.clip((t - self.stance_since - 0.8) / 0.2, 0.0, 1.0)
-        else:
-            self.stance_since = None
-            self.unload = 0.0
+        # Test for static stance independently of the speed caps. A slow
+        # request can stall on the same riser as a fast one. Apply the
+        # restart after the climbing cadence so it cannot be overwritten.
+        if still > 0.5:
+            extra = min(still - 0.5, 0.30)
+            if command[0] > 0.50 and stride[0] < command[0]:
+                stride[0] = min(command[0], stride[0] + extra)
+            elif self.level > 0.1 and abs(command[1]) < command[0]:
+                stride[0] += self.level * min(extra, max(0., 0.62 - stride[0]))
+        # If the speed ramp did not restart a step, progressively
+        # unload a trailing hind foot until the joints move again.
+        self.unload = np.clip((still - 0.8) / 0.2, 0.0, 1.0)
         # Request more front clearance on approach. Unload the correction
         # as the measured trunk pitch follows the rise.
         pitch = (0.11 + 0.06 * np.clip((gravity[0] + 0.15) / 0.12, 0, 1)) * self.level
@@ -195,6 +199,7 @@ class TerrainAssist:
                         and q[thigh] + 0.04 * dq[thigh] < 0.50):
                     target[thigh] += self.drop * max(0.0, 0.60 - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
+            self.trailing_since = {7: None, 10: None}
             return
         # robot_lab order is FR, FL, RR, RL. Look ahead two policy ticks
         # to brake a swinging front thigh before the shank strikes a lip.
@@ -221,8 +226,29 @@ class TerrainAssist:
             # foot catches. Keep its next support point under the body.
             if approaching and q[thigh] + 0.04 * dq[thigh] > 1.45:
                 target[thigh] = min(target[thigh], 1.35)
-            if q[thigh] + 0.5 * q[thigh + 1] > 0.50 and q[thigh + 1] > -1.38:
+            angle = q[thigh] + 0.5 * q[thigh + 1]
+            # A planted foot can rock back and forth without taking a
+            # step. Track its position independently of joint velocity.
+            since = self.trailing_since[thigh]
+            if angle < 0.35 or command[0] <= 0.07 or abs(command[2]) >= 0.35:
+                since = None
+            elif angle > 0.60 and (since is None or since > self.tick):
+                since = self.tick
+            self.trailing_since[thigh] = since
+            if angle > 0.50 and q[thigh + 1] > -1.38:
                 target[thigh + 1] = min(target[thigh + 1], -1.85 - 0.40 * self.unload)
+            if since is not None and self.tick - since > 0.8:
+                # Keep flexing through the first motion until the foot
+                # actually comes back beneath the hip.
+                lift = min(1., (self.tick - since - 0.8) / 0.25)
+                target[thigh + 1] = min(target[thigh + 1], -1.85 - 0.40 * lift)
+                target[thigh] = min(target[thigh], 1.45 - 0.45 * lift)
+            # On a cross-slope the downhill hip can adduct under load.
+            # Do not keep folding that supporting knee as it collapses.
+            inward = 1.0 if thigh == 7 else -1.0
+            if inward * q[thigh - 1] > 0.30:
+                target[thigh - 1] = inward * min(0.20, inward * target[thigh - 1])
+                target[thigh + 1] = max(target[thigh + 1], -1.85)
 
 
 class Locomotion(Node):
