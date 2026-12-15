@@ -97,9 +97,27 @@ geometry_msgs::msg::Twist ClosedLoopController::trackingCommand(const Eigen::Vec
   // Replanning keeps this state; explicit stop paths clear it immediately.
   const Eigen::Vector2d requested_world(c * command.linear.x - s * command.linear.y,
                                         s * command.linear.x + c * command.linear.y);
-  const Eigen::Vector2d limited_world =
+  Eigen::Vector2d limited_world =
       last_command_world_ +
       clampNorm(requested_world - last_command_world_, max_acceleration_ * dt);
+  // On a timed path the feedforward can jump on handover. Keep
+  // lateral tracking authority while ramping up along the new tangent.
+  if (!spline_input_ && !geometric_path_ && path_speed > 0.05 &&
+      timed_path_tracking_distance_ > 0.0 && dt > 0.0) {
+    const Eigen::Vector2d axis = vel_des.head<2>() / path_speed;
+    const Eigen::Vector2d normal(-axis.y(), axis.x());
+    const Eigen::Vector2d delta = requested_world - last_command_world_;
+    const double budget = max_acceleration_ * dt;
+    if (delta.dot(axis) > 0.0 && delta.norm() > budget) {
+      // Leave at least half of the squared acceleration budget for
+      // forward progress. Braking retains the full vector limiter.
+      const double lateral = std::clamp(normal.dot(delta), -budget / std::sqrt(2.0),
+                                        budget / std::sqrt(2.0));
+      const double forward = std::min(delta.dot(axis),
+          std::sqrt(std::max(0.0, budget * budget - lateral * lateral)));
+      limited_world = last_command_world_ + forward * axis + lateral * normal;
+    }
+  }
   // The measured body frame may rotate during the ramp. Hard actuator
   // velocity limits take precedence if their intersection with the world
   // acceleration bound becomes infeasible, just as an explicit stop does.
