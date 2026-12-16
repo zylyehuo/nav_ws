@@ -66,6 +66,10 @@ class TerrainAssist:
         self.last_drop = -float("inf")
         self.drop_candidate = -float("inf")
         self.drop = 0.0
+        self.reverse = 0.0
+        self.brake_since = None
+        self.support = None
+        self.brake_targets = []
         self.restart_speed = 0.0
         self.level = 0.0
         self.stance_since = None
@@ -168,6 +172,11 @@ class TerrainAssist:
             command[0] >= 0.15 and abs(command[1]) < command[0] and abs(command[2]) < 0.35
         ):
             stride[0] += self.level * (0.50 - stride[0])
+        # A trailing shank can catch a lip while backing across a
+        # landing. Lengthen all four legs smoothly before the lip is
+        # crossed. The forward lidar cannot anticipate a rear step.
+        reverse = np.clip((-command[0] - 0.05) / 0.20, 0., 1.)
+        self.reverse += np.clip(reverse - self.reverse, -0.06, 0.06)
         # Hold through the close blind spot until the rear feet clear the edge.
         age = t - self.last_rise
         active = 0 <= age < (3.5 if gravity[0] < -0.1 else 2.8) and command[0] >= 0.0
@@ -218,21 +227,48 @@ class TerrainAssist:
         g[2] = np.cos(pitch) * gravity[2] + np.sin(pitch) * gravity[0]
         return stride, g
 
+    def hold_on_slope(self, t, command, omega, dq, target):
+        # A zero request on a slope can restart the walking cycle after
+        # the feet have settled. Retain the loaded PD targets only while
+        # stationary and balanced. Do not force a level standing posture.
+        moving = np.any(np.abs(command) > 1e-6)
+        if moving or self.gravity[0] > -.10 or self.brake_since is None or t < self.brake_since:
+            self.brake_since = None if moving else t
+            self.support = None
+            self.brake_targets.clear()
+            return target
+        if self.support is not None:
+            pose, angles = self.support
+            if np.linalg.norm(omega) < .65 and np.linalg.norm(self.gravity - pose) < .08:
+                return angles
+            self.brake_since = t
+            self.brake_targets.clear()
+            self.support = None
+        # Use the mean load over the last five policy ticks. Isolated
+        # joint corrections need not restart a complete gait cycle.
+        self.brake_targets.append(target.copy())
+        self.brake_targets = self.brake_targets[-5:]
+        if (t - self.brake_since >= .25 and np.mean(np.square(dq)) < .5 ** 2
+                and np.max(np.abs(dq)) < 1.5 and np.linalg.norm(omega) < .4):
+            self.support = self.gravity.copy(), np.mean(self.brake_targets, axis=0)
+            return self.support[1]
+        return target
+
     def ready_to_stand(self):
         # The fixed stance assumes a level support plane. On a stair,
         # keep balancing with zero velocity instead of locking the legs.
         return (self.gravity is not None and max(abs(self.gravity[:2])) < .10
-                and self.level == 0. and self.drop == 0.)
+                and self.level == 0. and self.drop == 0. and self.reverse == 0.)
 
     def stance(self, rest):
         # A longer leg reduces the angle of the shank on a down-step.
         # Equal link lengths make thigh + knee / 2 the hip-to-foot angle.
         # Shift the observation and target origins together, so the policy
         # tracks the same swing and stance motion around the new posture.
-        if self.drop <= 0.0 and self.level <= 0.0:
+        if self.drop <= 0.0 and self.level <= 0.0 and self.reverse <= 0.0:
             return rest
         centre = rest.copy()
-        offset = 0.30 * self.drop * (1.0 - self.level)
+        offset = max(0.30 * self.drop, 0.18 * self.reverse) * (1.0 - self.level)
         centre[1::3] -= offset
         centre[2::3] += 2.0 * offset
         # Raise the shoulders before a climb without changing the fore-aft
@@ -291,6 +327,13 @@ class TerrainAssist:
                     target[thigh] += self.drop * max(0., .70 - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
             self.trailing_since = {7: None, 10: None}
+            # Braking must stop translation immediately, but it cannot
+            # remove a loaded front foot in mid-support. Finish the
+            # already active brace without extending its deadline.
+            for thigh in (1, 4):
+                if (0. <= self.tick - self.front_support[thigh] < .12
+                        and target[thigh + 1] < -1.8):
+                    self.brace_front(thigh, target)
             return
         # robot_lab order is FR, FL, RR, RL. Look ahead two policy ticks
         # to brake a swinging front thigh before the shank strikes a lip.
@@ -445,11 +488,13 @@ class TerrainAssist:
                        and q[thigh] + .04 * max(dq[thigh], 0.) > 1.10)
             if tipping or folding or 0. <= self.tick - self.front_support[thigh] < .12:
                 self.front_support[thigh] = self.tick
-                # Lower the front foot if the measured trunk has
-                # already started pitching down against the step.
-                tip = np.clip(self.gravity[0] / .10, 0., 1.)
-                target[knee] = -1.65 + .35 * tip
-                target[thigh] = min(target[thigh], 0.90 - .25 * tip)
+                self.brace_front(thigh, target)
+
+    def brace_front(self, thigh, target):
+        # Lower the front foot as the trunk pitches down against a step.
+        tip = np.clip(self.gravity[0] / .10, 0., 1.)
+        target[thigh + 1] = -1.65 + .35 * tip
+        target[thigh] = min(target[thigh], .90 - .25 * tip)
 
 
 class Locomotion(Node):
@@ -619,6 +664,7 @@ class Locomotion(Node):
             target = centre + self.action * self.scale
             if self.assist:
                 self.assist.constrain(command, q, dq, target)
+                target = self.assist.hold_on_slope(t, command, omega, dq, target)
         out = JointState()
         out.header = m.header
         out.name = self.names

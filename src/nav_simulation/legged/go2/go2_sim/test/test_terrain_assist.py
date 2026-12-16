@@ -74,6 +74,56 @@ class GaitTest(unittest.TestCase):
         self.msg.data = self.p.tobytes()
         self.a.scan(self.msg)
 
+    def test_slope_hold_releases_on_motion_or_tilt(self):
+        for cause in ('request', 'tilt', 'rotation', 'reset'):
+            self.a.reset()
+            self.a.gravity = np.array([-.2, 0., -.98])
+            idle = np.zeros(3)
+            dq = np.zeros(12)
+            def apply(t, u, cmd=idle, gyro=idle):
+                return self.a.hold_on_slope(t, cmd, gyro, dq, u)
+            x, y = np.zeros(12), np.ones(12)
+            apply(1., y)
+            apply(1.1, y)
+            for t in (1.20, 1.22, 1.24, 1.26, 1.28):
+                apply(t, x)
+            np.testing.assert_array_equal(apply(1.3, x), .2*y)
+            np.testing.assert_array_equal(apply(1.4, y), .2*y)
+            if cause == 'tilt':
+                self.a.gravity[1] += .1
+            np.testing.assert_array_equal(apply(.1 if cause == 'reset' else 1.5, y,
+                                                self.cmd if cause == 'request' else idle,
+                                                self.cmd if cause == 'rotation' else idle), y)
+            self.assertIsNone(self.a.support)
+
+    def test_brake_keeps_loaded_front_foot_until_support_expires(self):
+        q = np.tile([0., .945, -1.76], 4)
+        dq = np.tile([0., .65, -5.42], 4)
+        self.a.gravity = np.array([.12, .01, -.99])
+        self.a.level = 1.
+        self.a.front_support[4] = 62.142
+        for t in (62.162, 62.222, 62.282):
+            u = np.tile([-.41, 2.70, -4.53], 4)
+            self.a.tick = t
+            self.a.constrain(np.zeros(3), q, dq, u)
+            np.testing.assert_allclose(u[4:6], [.65, -1.30] if t < 62.262 else [2.70,-4.53])
+            self.assertEqual(self.a.front_support[4], 62.142)
+            np.testing.assert_array_equal(u[1:3], [2.70,-4.53])
+
+    def test_reverse_stance_at_landing(self):
+        rest = np.tile([0., .8, -1.6], 4)
+        request = np.array([-.31, .16, .14])
+        for i in range(20):
+            stride, _ = self.a.references(2. + i*.02, self.g, request, np.zeros(12))
+            np.testing.assert_array_equal(stride, request)
+        u = self.a.stance(rest)
+        np.testing.assert_allclose(u, np.tile([0., .62, -1.24], 4))
+        np.testing.assert_array_equal(rest, np.tile([0., .8, -1.6], 4))
+        for i in range(20):
+            self.a.references(3. + i*.02, self.g, np.zeros(3), np.zeros(12))
+        np.testing.assert_array_equal(self.a.stance(rest), rest)
+        self.assertTrue(self.a.ready_to_stand())
+
     def test_ignored(self):
         self.scan(-0.48)
         self.scan(np.nan)
