@@ -13,15 +13,11 @@ def setup(context):
     share = Path(get_package_share_directory('cmu_planner_go2'))
     if v('cloud_is_world').lower() != 'true':
         raise ValueError('This planner requires registered world-frame cloud')
-    override = v('planner_config')
-    if not override and v('terrain') == 'floor':
-        suffix = '_fixed' if v('use_reference_path').lower() == 'true' else ''
-        override = str(share / 'config' / f'local_planner_floor{suffix}.yaml')
     nodes = []
     for exe in ('terrain_analysis', 'local_planner'):
         params = [str(share / 'config' / f'{exe}.yaml')]
-        if override and exe == 'local_planner':
-            params.append(override)
+        if v('planner_config') and exe == 'local_planner':
+            params.append(v('planner_config'))
         params.append(
             {'use_sim_time': v('use_sim_time').lower() == 'true', 'global_frame': v('global_frame')}
         )
@@ -61,7 +57,6 @@ def generate_launch_description():
                 'use_sim_time': 'false',
                 'global_frame': 'map',
                 'body_height': '0.3',
-                'terrain': 'flat',
                 'planner_config': '',
                 'use_reference_path': 'false',
                 'cloud_is_world': 'true',

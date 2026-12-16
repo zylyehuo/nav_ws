@@ -23,37 +23,42 @@ def launch_context(module, **values):
     return context
 
 
-@pytest.mark.parametrize('terrain', ['flat', 'floor'])
+@pytest.mark.parametrize('world', ['', '100.world', '300.world', '500.world', 'floor.world'])
 @pytest.mark.parametrize('fixed', [False, True])
-def test_local_selection_changes_only_plugin_and_viewer_label(tmp_path, terrain, fixed):
+def test_local_selection_changes_only_plugin_and_viewer_label(tmp_path, world, fixed):
     core = load_launch('nav_core', 'nav_core.launch.py')
     config = Path(get_package_share_directory('nav_core')) / 'config/nav_core.yaml'
     settings = yaml.safe_load(config.read_text())
-    settings.update(terrain=terrain, global_planner='fixed_route_planner' if fixed else False,
+    settings.update(global_planner='fixed_route_planner' if fixed else False,
                     plan_optimizer=False, controller='pid_go2_controller')
     config = tmp_path / 'nav_core.yaml'
     # Capture the node specifications before ROS encodes them as process arguments.
     scope = core['setup'].__globals__
     scope.update(Node=dict, PythonLaunchDescriptionSource=str,
                  IncludeLaunchDescription=lambda path, launch_arguments: (path, dict(launch_arguments)))
+    sim = load_launch('nav_core', 'nav_core_sim_go2.launch.py')
+    assert 'terrain' not in settings
     common = None
     for package in core['IMPLEMENTATIONS']['local']:
         settings['local_planner'] = package
         config.write_text(yaml.safe_dump(settings))
-        actions = core['setup'](launch_context(core, config=str(config)))
+        launch_values = dict(world=world, planner_config='', config=str(config))
+        override = sim['simulation_planner_config'](launch_values.get) if world else ''
+        actions = core['setup'](launch_context(core, config=str(config), planner_config=override))
         nodes = [a for a in actions if isinstance(a, dict)]
         (path, args), = [a for a in actions if isinstance(a, tuple)]
         assert Path(path).is_file() and Path(path).parent.parent.name == package
-        assert args['terrain'] == terrain and not args['planner_config']
+        assert 'terrain' not in args and args['planner_config'] == override
         assert args['use_reference_path'] == str(fixed).lower()
         viewer, = [n for n in nodes if n['executable'] == 'nav_rviz']
         viewer.pop('condition')
         assert viewer['parameters'][-1].pop('configuration.local_planner') == package
         assert any(n['package'] == 'fixed_route_planner' for n in nodes) == fixed
         assert any(n['package'] == 'pid_go2_controller' for n in nodes)
+        shared = {k: v for k, v in args.items() if k != 'planner_config'}
         if common is None:
-            common = nodes, args
-        assert (nodes, args) == common
+            common = nodes, shared
+        assert (nodes, shared) == common
         plugin = runpy.run_path(path)
         plugin['setup'].__globals__['Node'] = dict
         local = plugin['setup'](launch_context(plugin, **args))
@@ -61,10 +66,10 @@ def test_local_selection_changes_only_plugin_and_viewer_label(tmp_path, terrain,
         assert planner['package'] == package
         files = [Path(p) for p in planner['parameters'] if isinstance(p, str)]
         assert all(p.is_file() for p in files)
-        floor = terrain == 'floor'
+        floor = world == 'floor.world'
         expected = {
             'ego_planner_2d_go2': 'planner_floor.yaml' if floor else 'planner.yaml',
-            'ego_planner_3d_go2': 'planner.yaml' if floor else 'planner_flat.yaml',
+            'ego_planner_3d_go2': 'planner.yaml' if floor or not world else 'planner_flat.yaml',
             'cmu_planner_go2': ('local_planner_floor_fixed.yaml' if fixed
                                 else 'local_planner_floor.yaml') if floor else 'local_planner.yaml',
         }
@@ -72,17 +77,22 @@ def test_local_selection_changes_only_plugin_and_viewer_label(tmp_path, terrain,
             assert files[-1].name == expected[package]
 
 
-def test_terrain_override_and_disabled_local_stage(tmp_path):
+def test_explicit_override_and_disabled_local_stage(tmp_path):
     core = load_launch('nav_core', 'nav_core.launch.py')
     settings = yaml.safe_load(
         (Path(get_package_share_directory('nav_core')) / 'config/nav_core.yaml').read_text()
     )
-    settings.update(terrain='flat', global_planner=False, local_planner=False,
+    settings.update(global_planner=False, local_planner=False,
                     plan_optimizer=False, controller='pid_go2_controller')
     config = tmp_path / 'nav_core.yaml'
     config.write_text(yaml.safe_dump(settings))
-    context = launch_context(core, config=str(config), terrain='floor')
-    assert core['terrain_profile'](context) == 'floor'
+    context = launch_context(core, config=str(config))
+    assert 'terrain' not in context.launch_configurations
+    sim = load_launch('nav_core', 'nav_core_sim_go2.launch.py')
+    values = dict(config=str(config), world='floor.world', planner_config='')
+    assert sim['simulation_planner_config'](values.get) == ''
+    values['planner_config'] = '/tmp/explicit.yaml'
+    assert sim['simulation_planner_config'](values.get) == values['planner_config']
     core['setup'].__globals__['Node'] = dict
     nodes = core['setup'](context)
     assert not any(isinstance(a, core['IncludeLaunchDescription']) for a in nodes)
@@ -91,7 +101,3 @@ def test_terrain_override_and_disabled_local_stage(tmp_path):
     assert not any(switches[k] for k in (
         'use_global_planner', 'use_local_planner', 'use_plan_optimizer'
     ))
-    settings['terrain'] = 'unknown'
-    config.write_text(yaml.safe_dump(settings))
-    with pytest.raises(ValueError, match='terrain'):
-        core['terrain_profile'](launch_context(core, config=str(config)))

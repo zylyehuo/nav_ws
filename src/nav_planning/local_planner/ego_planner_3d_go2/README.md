@@ -1,6 +1,6 @@
 # EGO-Planner-3D
 
-在导航配置中选择 `local_planner: ego_planner_3d_go2`。跨层场景（`terrain: floor`）的 [planner.yaml](config/planner.yaml) 使用 8 m 高的地图。默认平地场景（`terrain: flat`）自动选用 [planner_flat.yaml](config/planner_flat.yaml)，水平膨胀为 0.30 m，垂直膨胀为一个 0.10 m 栅格，地图覆盖起始地面上方 0.60 m。两份配置都启用上游单机示例的多候选绕障搜索。平地配置沿用上游单机示例的 7.5 m 规划前视、0.50 m 控制点软避障距离和 0.5 碰撞代价权重。0.30 m 水平膨胀决定哪些栅格被标记为占用，软避障距离用于给样条候选计算代价。
+在导航配置中选择 `local_planner: ego_planner_3d_go2`。跨层仿真场景的 [planner.yaml](config/planner.yaml) 使用 8 m 高的地图。内置平地仿真场景自动选用 [planner_flat.yaml](config/planner_flat.yaml)，水平膨胀为 0.30 m，垂直膨胀为一个 0.10 m 栅格，地图覆盖起始地面上方 0.60 m。两份配置都启用上游单机示例的多候选绕障搜索。平地配置沿用上游单机示例的 7.5 m 规划前视、0.50 m 控制点软避障距离和 0.5 碰撞代价权重。0.30 m 水平膨胀决定哪些栅格被标记为占用，软避障距离用于给样条候选计算代价。
 
 显式传入 `planner_config` 时优先采用指定文件。公共控制器由导航框架独立配置。
 

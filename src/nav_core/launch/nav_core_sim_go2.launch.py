@@ -3,6 +3,7 @@
 import os
 import runpy
 import shlex
+import yaml
 from pathlib import Path
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
@@ -92,16 +93,34 @@ def spawn_go2(value):
     )
 
 
+def simulation_planner_config(value):
+    # Only the Gazebo launch knows about the bundled worlds. Standalone
+    # navigation keeps each package's default and its explicit override.
+    explicit = value('planner_config')
+    world = Path(value('world')).name
+    if explicit or world not in ('100.world', '300.world', '500.world', 'floor.world'):
+        return explicit
+    modules = yaml.safe_load(Path(value('config')).read_text())
+    package = modules.get('local_planner', False)
+    if package is False:
+        return ''
+    folder = Path(get_package_share_directory(package)) / 'config'
+    suffix = 'floor' if world == 'floor.world' else 'flat'
+    names = [f'planner_{suffix}.yaml', f'local_planner_{suffix}.yaml']
+    if modules.get('global_planner') == 'fixed_route_planner':
+        names.insert(0, f'local_planner_{suffix}_fixed.yaml')
+    return next((str(folder / name) for name in names if (folder / name).is_file()), '')
+
+
 def setup(context):
     interfaces = interface_values(context)
-    terrain = _navigation['terrain_profile'](context)
 
     def value(key):
         if key in interfaces:
             return interfaces[key]
         setting = LaunchConfiguration(key).perform(context)
         if key == 'terrain_assist' and setting == 'auto':
-            return 'true' if terrain == 'floor' else 'false'
+            return 'true' if Path(value('world')).name == 'floor.world' else 'false'
         return setting
 
     mode = value("mode")
@@ -172,8 +191,7 @@ def setup(context):
                     'rviz_tf': LaunchConfiguration('rviz_tf'),
                     'rviz_frame': rviz_frame,
                     'config': LaunchConfiguration('config'),
-                    'terrain': terrain,
-                    'planner_config': LaunchConfiguration('planner_config'),
+                    'planner_config': simulation_planner_config(value),
                     'global_planner_config': LaunchConfiguration('global_planner_config'),
                     **{k: value(k) for k in INTERFACE_DEFAULTS},
                 }.items(),
@@ -204,7 +222,6 @@ def generate_launch_description():
             DeclareLaunchArgument('body_height', default_value='0.3'),
             DeclareLaunchArgument('mode', default_value='nav'),
             DeclareLaunchArgument('config', default_value=str(share / 'config/nav_core.yaml')),
-            DeclareLaunchArgument('terrain', default_value='', choices=['', 'flat', 'floor']),
             DeclareLaunchArgument('planner_config', default_value=''),
             DeclareLaunchArgument('global_planner_config', default_value=''),
             # Default world: default_world/worlds/default.world, spawn (-21, 0, 0.34), yaw 0.

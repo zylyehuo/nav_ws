@@ -12,7 +12,6 @@ def setup(context):
     v = lambda k: LaunchConfiguration(k).perform(context)
     if v('cloud_is_world').lower() != 'true':
         raise ValueError('EGO-Planner-2D requires registered world-frame cloud')
-    profile = 'planner_floor.yaml' if v('terrain') == 'floor' else 'planner.yaml'
     return [
         Node(
             package='ego_planner_2d_go2',
@@ -21,7 +20,7 @@ def setup(context):
             parameters=[
                 v('planner_config')
                 or str(
-                    Path(get_package_share_directory('ego_planner_2d_go2')) / 'config' / profile
+                    Path(get_package_share_directory('ego_planner_2d_go2')) / 'config/planner.yaml'
                 )
             ]
             + [
@@ -53,7 +52,6 @@ def generate_launch_description():
                 'use_sim_time': 'false',
                 'global_frame': 'map',
                 'body_height': '0.3',
-                'terrain': 'flat',
                 'planner_config': '',
                 'use_reference_path': 'false',
                 'cloud_is_world': 'true',

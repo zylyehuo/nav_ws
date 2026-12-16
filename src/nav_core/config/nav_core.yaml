@@ -3,7 +3,6 @@ global_planner: false  # false / fixed_route_planner
 # 可选 false、scan_planner_go2、ego_planner_2d_go2、ego_planner_3d_go2、
 # art_planner_go2 或 cmu_planner_go2。
 local_planner: scan_planner_go2
-terrain: flat  # flat / floor，按场景设置，切换局部规划器时保持不变
 plan_optimizer: false
 controller: pid_go2_controller  # 必选
 

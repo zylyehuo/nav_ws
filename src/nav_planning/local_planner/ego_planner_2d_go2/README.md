@@ -4,7 +4,7 @@
 
 ## 接口与配置
 
-默认平地场景（`terrain: flat`）加载 [planner.yaml](config/planner.yaml)，跨层场景（`terrain: floor`）加载 [planner_floor.yaml](config/planner_floor.yaml)。显式传入 `planner_config` 时优先采用指定文件。
+内置平地仿真场景加载 [planner.yaml](config/planner.yaml)，跨层仿真场景加载 [planner_floor.yaml](config/planner_floor.yaml)。显式传入 `planner_config` 时优先采用指定文件。
 
 节点接收定位里程计、世界坐标系点云和全局规划阶段下发的目标。单点任务以首次规划的机身位置和目标构成参考线，多点任务使用全局规划器给出的路线。节点按二维上游的方式对路线做两遍采样，取最近点前方最多 50 个参考点。单点模式可通过正的 `planning_horizon` 限制参考弧长。
 

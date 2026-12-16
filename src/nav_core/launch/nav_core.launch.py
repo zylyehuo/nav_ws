@@ -42,17 +42,6 @@ def interface_defaults():
 INTERFACE_DEFAULTS = interface_defaults()
 
 
-def terrain_profile(context):
-    """A scene setting shared by simulation and standalone navigation."""
-    config = Path(LaunchConfiguration('config').perform(context))
-    terrain = LaunchConfiguration('terrain').perform(context)
-    if not terrain:
-        terrain = yaml.safe_load(config.read_text()).get('terrain', 'flat')
-    if terrain not in ('flat', 'floor'):
-        raise ValueError("terrain must be flat or floor")
-    return terrain
-
-
 def interface_values(context):
     config = Path(LaunchConfiguration('config').perform(context))
     configured = yaml.safe_load(config.read_text()).get('interfaces', {})
@@ -337,7 +326,6 @@ def setup(context):
                 launch_arguments={
                     'use_sim_time': value('use_sim_time'),
                     'use_reference_path': str(global_planner is not False).lower(),
-                    'terrain': terrain_profile(context),
                     'planner_config': value('planner_config'),
                     'body_height': value('body_height'),
                     **{k: value(k) for k in INTERFACE_DEFAULTS},
@@ -372,7 +360,6 @@ def generate_launch_description():
                 ('body_height', '0.3'),
                 ('use_sim_time', 'false'),
                 ('config', str(share / 'config/nav_core.yaml')),
-                ('terrain', ''),
                 ('planner_config', ''),
                 ('global_planner_config', ''),
             ]

@@ -53,7 +53,6 @@ def generate_launch_description():
                 ('use_sim_time', 'false'),
                 ('use_reference_path', 'false'),
                 ('body_height', '0.3'),
-                ('terrain', 'flat'),
                 ('planner_config', ''),
                 ('global_frame', 'map'),
                 ('cloud_is_world', 'true'),

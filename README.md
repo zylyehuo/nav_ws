@@ -96,7 +96,7 @@ ros2 launch lio go2_odom_nomap.launch.py use_sim_time:=true
 | 用途 | 入口与操作 |
 | --- | --- |
 | 密集障碍 | 在上面的仿真命令中切换 `100.world`、`300.world` 或 `500.world`。[场景文件](src/nav_simulation/sim_worlds/obstacles/worlds) |
-| 多楼层 | 使用 `floor_world` 包中的 `worlds/floor.world`，添加 `terrain:=floor` 并设置出生位姿 `x:=-5.3 y:=6.5 z:=0.40 yaw:=-1.5708`。[楼层场景](src/nav_simulation/sim_worlds/floor/worlds) |
+| 多楼层 | 使用 `floor_world` 包中的 `worlds/floor.world`，设置出生位姿 `x:=-5.3 y:=6.5 z:=0.40 yaw:=-1.5708`。[楼层场景](src/nav_simulation/sim_worlds/floor/worlds) |
 | 有图定位 | 终端二改用 `go2_odom.launch.py`，通过 `map:=/path/to/map.pcd` 选择与场景对应的地图，在 RViz 用 **2D Pose Estimate** 给出初始位置和朝向。先验 PCD 需自行准备。 |
 | 遥控建图 | 仿真入口添加 `mode:=mapping`，在单独终端启动对应入口，CT-LIO 用 `run_go2.launch.py`，FAST-LIO2 和 LIGO 用 `mapping_go2.launch.py`。[建图工作空间](src/nav_mapping) |
 | 实物导航 | 启动传感器驱动与定位，核对坐标系、外参和速度指令话题，然后运行 `ros2 launch nav_core nav_core.launch.py use_sim_time:=false`。 |
@@ -107,7 +107,7 @@ ros2 launch lio go2_odom_nomap.launch.py use_sim_time:=true
 
 通过 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller` 分别选择全局规划器、局部规划器、优化器和跟踪控制器。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
 
-同一场景下更换局部规划器时，只修改 `local_planner` 后重新启动。场景用 `terrain: flat`（默认平地）或 `terrain: floor`（跨层）指定，命令行 `terrain:=...` 优先。该设置不会更换世界文件或出生位姿。仿真步态辅助默认随地形切换，局部模块自行选择包内配置。手动传入的 `terrain_assist` 和 `planner_config` 分别覆盖对应的自动选择，切换模块前应移除专用参数。
+同一场景下更换局部规划器时，只修改 `local_planner` 后重新启动。仿真入口通过 `world` 切换世界，并为内置场景选取包内对应的仿真配置。显式传入的 `planner_config` 优先，切换模块前应移除专用参数。实物启动不需要世界文件，默认使用所选模块自身的配置。后台仿真可添加 `gui:=false rviz:=false`。
 
 关闭全局规划时，框架把目标点直接交给下一阶段。使用 `global_planner: fixed_route_planner` 时，用 `global_planner_config:=/绝对路径/route.yaml` 提供同一坐标系的路线，需自行核实路线与场景是否匹配。局部规划和独立优化分别设为 `false` 时，框架原样转发上一阶段路径。当前没有注册独立优化器，局部算法内部的优化仍由各模块执行。
 
