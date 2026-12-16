@@ -20,7 +20,7 @@ void ValidityCheckerBody::setMap(const MapPtr& map) {
 
 
 
-static HeightMapBoxChecker::dPose d_pose;
+
 
 
 
@@ -33,6 +33,7 @@ bool ValidityCheckerBody::isValid(const Pose3& pose) const {
 
   std::lock_guard<std::mutex> lock(mutex_);
 
+  HeightMapBoxChecker::dPose d_pose;
   d_pose.origin[0] = pose.translation().x();
   d_pose.origin[1] = pose.translation().y();
   d_pose.origin[2] = pose.translation().z();

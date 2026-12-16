@@ -35,6 +35,13 @@ public:
 
    bool hasMap() const;
 
+   // Execution monitor only. Native planning still checks both body and feet.
+   bool isBodyValid(const ob::State *state) const {
+     const auto feet = Pose3FromSE3(state);
+     return checker_body_.isValid(feet * Pose3FromXYZ(params_->robot.torso.offset.x,
+         params_->robot.torso.offset.y, params_->robot.torso.offset.z - params_->robot.feet.offset.z));
+   }
+
    // Diagnostic only; uses the same body and support checks as isValid.
    const char* invalidReason(const ob::State *state) const;
 
