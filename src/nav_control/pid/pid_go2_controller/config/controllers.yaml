@@ -7,7 +7,7 @@ pid_go2_controller:
     timed_path_tracking_distance: 0.20  # 定时路径跟踪误差增大时，减缓参考时钟和前馈
     spline_tracking_distance: 0.40  # 样条沿行进方向领先过多时暂停参考时钟，保留位置反馈
     heading_error_threshold: 0.8
-    kp_pos: 0.8  # 定时轨迹的位置反馈增益
+    kp_pos: 2.4  # 定时轨迹的位置反馈增益
     kp_pos_path: 0.8  # 无时间路径的位置反馈增益
     kp_yaw: 1.5
     max_vx: 1.5

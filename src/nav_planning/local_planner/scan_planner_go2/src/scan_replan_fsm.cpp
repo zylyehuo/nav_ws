@@ -631,6 +631,14 @@ void SCANReplanFSM::execFSMCallback() {
           trajectory.velocity_traj_.evaluateDeBoorT(
               std::clamp(elapsed, 0.0, trajectory.duration_)).norm());
       const double stopping_time = speed / planner_manager_->pp_.max_acc_;
+      // A truncated prefix ends before a known collision. Once its tail has
+      // been removed the safety timer cannot see that collision anymore.
+      // Keep the same emergency horizon on a failed handover, including
+      // one monitoring period for the next synchronous replacement attempt.
+      const double stop_horizon = trajectory.collision_free_prefix_
+          ? std::max(stopping_time, emergency_time_) +
+                std::chrono::duration<double>(collision_period).count()
+          : stopping_time + 0.01;
       const bool moving_endpoint =
           trajectory.velocity_traj_.evaluateDeBoorT(trajectory.duration_).norm() > 0.01;
       // A local trajectory with nonzero terminal velocity assumes a successor.
@@ -648,11 +656,11 @@ void SCANReplanFSM::execFSMCallback() {
         RCLCPP_WARN(node_->get_logger(),
                     "No replacement trajectory for %.3f s: brake and regenerate", retry_time);
         changeFSMExecState(EMERGENCY_STOP, "REPLAN_TIMEOUT");
-      } else if (moving_endpoint && remaining <= stopping_time + 0.01) {
+      } else if (moving_endpoint && remaining <= stop_horizon) {
         flag_escape_emergency_ = true;
         RCLCPP_WARN(node_->get_logger(),
-                    "No replacement trajectory: stop before expiry (remaining=%.3f, braking=%.3f)",
-                    remaining, stopping_time);
+                    "No replacement trajectory: stop before expiry (remaining=%.3f, stop horizon=%.3f)",
+                    remaining, stop_horizon);
         changeFSMExecState(EMERGENCY_STOP, "TRAJECTORY_EXPIRY");
       } else {
         changeFSMExecState(REPLAN_TRAJ, "FSM");
