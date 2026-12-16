@@ -24,6 +24,20 @@ class StepRestartTest(unittest.TestCase):
         np.testing.assert_array_equal(restart.command(1.28, cmd, dq+1.), cmd)
         np.testing.assert_array_equal(restart.command(1.30, cmd, dq), cmd)
 
+    def test_balance_correction_during_static_request(self):
+        restart = mod.StepRestart()
+        cmd = np.array([-.08, -.07, .01])
+        dq = np.zeros(12)
+        dq[2] = .7
+        restart.command(.1, cmd, dq)
+        np.testing.assert_array_equal(restart.command(.5, cmd, dq), cmd)
+        restart.command(1., cmd, dq * 0.)
+        restart.command(1.1, cmd, dq)
+        self.assertAlmostEqual(np.linalg.norm(restart.command(1.26, cmd, dq)[:2]), .21)
+        np.testing.assert_array_equal(restart.command(1.28, cmd, np.full(12, .6)), cmd)
+        np.testing.assert_array_equal(restart.command(1.31, cmd, dq * 0.), cmd)
+        np.testing.assert_array_equal(restart.command(1.6, cmd, dq * 2.), cmd)
+
     def test_stop_turn_and_clock_reset(self):
         for interrupt in (np.zeros(3), np.array([.15, 0., .5]), np.array([1., 0., 0.])):
             restart = mod.StepRestart()

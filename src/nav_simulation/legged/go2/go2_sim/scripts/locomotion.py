@@ -25,7 +25,15 @@ class StepRestart:
 
     def command(self, t, command, dq):
         speed = np.linalg.norm(command[:2])
-        if not (.07 < speed < .21 and abs(command[2]) < .35 and np.max(np.abs(dq)) < .5):
+        # A single knee balancing the stance can cross the idle
+        # threshold for a few ticks. Use hysteresis only after all
+        # joints have settled. A swing or coordinated motion resets it.
+        peak = np.max(np.abs(dq))
+        quiet = peak < .5 or (
+            self.since is not None and t >= self.since
+            and peak < 1. and np.mean(np.square(dq)) < .35 ** 2
+        )
+        if not (.07 < speed < .21 and abs(command[2]) < .35 and quiet):
             self.since = None
             return command
         if self.since is None or t < self.since:
