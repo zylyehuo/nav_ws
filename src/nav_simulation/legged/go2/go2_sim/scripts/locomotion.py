@@ -327,13 +327,22 @@ class TerrainAssist:
                     target[thigh] += self.drop * max(0., .70 - target[thigh])
         if self.level <= 0.1 or command[0] <= 0.05:
             self.trailing_since = {7: None, 10: None}
-            # Braking must stop translation immediately, but it cannot
-            # remove a loaded front foot in mid-support. Finish the
-            # already active brace without extending its deadline.
+            # Keep the loaded front foot down during braking. A new
+            # pitch-down can start just after the stop, before the
+            # previous support guard was active.
+            stopped_on_rise = self.level > .1 and np.max(np.abs(command)) < 1e-6
             for thigh in (1, 4):
-                if (0. <= self.tick - self.front_support[thigh] < .12
+                tipping = stopped_on_rise and self.gravity[0] > .035
+                if ((tipping or 0. <= self.tick - self.front_support[thigh] < .12)
                         and target[thigh + 1] < -1.8):
                     self.brace_front(thigh, target)
+            # Do not latch a nearly straight hind leg reaching back
+            # across a step. Finish the same toe lift as while walking.
+            if stopped_on_rise:
+                for thigh in (7, 10):
+                    angle = q[thigh] + .5 * q[thigh + 1]
+                    if angle > .50 and q[thigh + 1] > -1.38:
+                        target[thigh + 1] = min(target[thigh + 1], -1.85)
             return
         # robot_lab order is FR, FL, RR, RL. Look ahead two policy ticks
         # to brake a swinging front thigh before the shank strikes a lip.

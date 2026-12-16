@@ -99,16 +99,28 @@ class GaitTest(unittest.TestCase):
     def test_brake_keeps_loaded_front_foot_until_support_expires(self):
         q = np.tile([0., .945, -1.76], 4)
         dq = np.tile([0., .65, -5.42], 4)
-        self.a.gravity = np.array([.12, .01, -.99])
+        self.a.gravity = np.array([.02, .01, -.99])
         self.a.level = 1.
         self.a.front_support[4] = 62.142
         for t in (62.162, 62.222, 62.282):
             u = np.tile([-.41, 2.70, -4.53], 4)
             self.a.tick = t
             self.a.constrain(np.zeros(3), q, dq, u)
-            np.testing.assert_allclose(u[4:6], [.65, -1.30] if t < 62.262 else [2.70,-4.53])
+            np.testing.assert_allclose(u[4:6], [.85, -1.58] if t < 62.262 else [2.70,-4.53])
             self.assertEqual(self.a.front_support[4], 62.142)
             np.testing.assert_array_equal(u[1:3], [2.70,-4.53])
+
+    def test_support_during_braking_on_riser(self):
+        self.a.gravity = np.array([.12, .01, -.99])
+        self.a.level = 1.
+        q = np.tile([0., .91, -1.71], 4)
+        q[7:9] = [1.12, -.91]
+        u = np.array([0., 1.14, -3., 0., .15, -.32, 0., 1.01, -.91, 0., .9, -1.24])
+        self.a.constrain(np.zeros(3), q, q*0, u)
+        np.testing.assert_allclose(u[1:3], [.65, -1.30])
+        np.testing.assert_allclose(u[4:6], [.15, -.32])
+        self.assertEqual(u[8], -1.85)
+        self.assertEqual(u[11], -1.24)
 
     def test_reverse_stance_at_landing(self):
         rest = np.tile([0., .8, -1.6], 4)
