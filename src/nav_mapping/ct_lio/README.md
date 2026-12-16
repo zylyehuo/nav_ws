@@ -25,6 +25,8 @@ source /opt/ros/humble/setup.bash
 
 两个入口默认启动 RViz，可用 `rviz:=false` 关闭。MID-360 入口默认使用仿真时钟，回放数据包时在另一个终端执行 `ros2 bag play /path/to/rosbag --clock`；接实时驱动时添加 `use_sim_time:=false`。Go2 入口默认使用系统时钟，接 Gazebo 时添加 `use_sim_time:=true`。
 
+Go2 仿真中，等机器人落地站稳后再启动 CT-LIO。保持静止，看到 `IMU 初始化成功` 后再开始行走。[静止初始化](src/ct-lio/src/algo/static_imu_init.cc)会在收到超过 1 秒的 IMU 数据后检查角速度和加速度的方差。若录制包含落地冲击，可用 `ros2 bag play /path/to/rosbag --start-offset 秒数` 从站稳后的静止段开始回放。偏移量按该包的录制时间计算，需在首次移动前留足初始化时间。包中已有 `/clock` 时直接回放该话题，节点使用 `use_sim_time:=true`。
+
 处理完成后按 Ctrl+C 正常退出。Go2 和 MID-360 入口分别将地图保存到包内的 `PCD/map.pcd` 和 `PCD/mid360_map.pcd`。目录会自动创建。使用 `map_path:=文件名.pcd` 可以在该目录保存另一张地图，使用相同文件名会覆盖已有地图。
 
 ## 点云降采样
