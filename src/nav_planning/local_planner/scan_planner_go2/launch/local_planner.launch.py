@@ -1,4 +1,5 @@
 """SCAN-Planner adapter for the common nav planner contract."""
+import os
 from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -12,6 +13,8 @@ def setup(context):
     config = val('planner_config') or str(
         Path(get_package_share_directory('scan_planner_go2')) / 'config/planner.yaml'
     )
+    trace = os.environ.get('NAV_PLANNER_TRACE_DIR')
+    diagnostics = {'manager.debug_spline_stages_file': str(Path(trace) / 'stages.jsonl')} if trace else {}
     height = float(val('body_height'))
     return [
         Node(
@@ -21,6 +24,7 @@ def setup(context):
             parameters=[
                 config,
                 {
+                    **diagnostics,
                     'use_sim_time': val('use_sim_time') == 'true',
                     'fsm.navi_mode': 3 if val('use_reference_path') == 'true' else 1,
                     'grid_map.frame_id': val('global_frame'),

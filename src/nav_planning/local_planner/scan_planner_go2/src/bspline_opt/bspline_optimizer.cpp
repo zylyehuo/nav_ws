@@ -138,6 +138,8 @@ bool BsplineOptimizer::initControlPoints(
     Eigen::Vector3d in(init_points.col(segment_ids[i].first)),
         out(init_points.col(segment_ids[i].second));
     ASTAR_RET ret = a_star_->AstarSearch(grid_map_->getResolution(), in, out);
+    if (a_star_->deadlineReached())
+      return false;
     if (ret == ASTAR_RET::SUCCESS) {
       vector<Eigen::Vector3d> path = a_star_->getPath();
       if (path.size() < 2) {
@@ -336,6 +338,10 @@ int BsplineOptimizer::earlyExit(void *func_data, const double *x, const double *
   BsplineOptimizer *opt = reinterpret_cast<BsplineOptimizer *>(func_data);
   // cout << "k=" << k << endl;
   // cout << "opt->flag_continue_to_optimize_=" << opt->flag_continue_to_optimize_ << endl;
+  // Yield through the native L-BFGS progress callback so all its work
+  // buffers are released before the next collision-monitor tick.
+  if (opt->a_star_->deadlineReached())
+    opt->force_stop_type_ = STOP_FOR_ERROR;
   return (opt->force_stop_type_ == STOP_FOR_ERROR || opt->force_stop_type_ == STOP_FOR_REBOUND);
 }
 
@@ -597,6 +603,10 @@ bool BsplineOptimizer::check_collision_and_rebound(void) {
       Eigen::Vector3d in(cps_.points.col(segment_ids[i].first)),
           out(cps_.points.col(segment_ids[i].second));
       ASTAR_RET ret = a_star_->AstarSearch(grid_map_->getResolution(), in, out);
+      if (a_star_->deadlineReached()) {
+        force_stop_type_ = STOP_FOR_ERROR;
+        return false;
+      }
       if (ret == ASTAR_RET::SUCCESS) {
         vector<Eigen::Vector3d> path = a_star_->getPath();
         if (path.size() < 2) {
@@ -764,6 +774,8 @@ bool BsplineOptimizer::rebound_optimize() {
     // A failed line search restores q, but does not rerun the cost callback.
     // Use the returned iterate, not the callback's last rejected trial point.
     setRelativeControlPoints(q, variable_num_);
+    if (a_star_->deadlineReached())
+      return false;
     t2 = std::chrono::steady_clock::now();
     double time_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
     double total_time_ms = std::chrono::duration<double, std::milli>(t2 - t0).count();

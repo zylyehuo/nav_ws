@@ -72,6 +72,8 @@ private:
   int max_replan_fail_count_{1000};
   double generation_retry_seconds_{0.0};
   rclcpp::Time generation_start_;
+  std::chrono::steady_clock::time_point replan_deadline_{std::chrono::steady_clock::time_point::max()};
+  double longest_failed_attempt_{0.0};
   rclcpp::Time last_freeze_update_time_;
 
   Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_; // odometry state

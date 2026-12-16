@@ -6,6 +6,7 @@
 #include <Eigen/Eigen>
 #include <scan_planner_go2/environment/grid_map.h>
 #include <queue>
+#include <chrono>
 #include <limits>
 #include <memory>
 
@@ -80,11 +81,15 @@ private:
   GridNodePtr nodeAt(const Eigen::Vector3i &index);
   std::priority_queue<OpenSetEntry, std::vector<OpenSetEntry>, NodeComparator> openSet_;
 
+  std::chrono::steady_clock::time_point deadline_{std::chrono::steady_clock::time_point::max()};
   int rounds_{0};
   std::string debug_snapshot_path_;
 
 public:
   typedef std::shared_ptr<AStar> Ptr;
+
+  void setDeadline(std::chrono::steady_clock::time_point deadline) { deadline_ = deadline; }
+  bool deadlineReached() const { return std::chrono::steady_clock::now() >= deadline_; }
 
   AStar(){};
   ~AStar() = default;
@@ -106,9 +111,10 @@ inline Eigen::Vector3d AStar::Index2Coord(const Eigen::Vector3i &index) const {
 };
 
 inline bool AStar::Coord2Index(const Eigen::Vector3d &pt, Eigen::Vector3i &idx) const {
-  // Round consistently for both signs; integer casts truncate negative offsets.
+  // Match upstream SCAN's local-grid conversion, including truncation
+  // toward zero for negative offsets. Keep the projected Z index in sync.
   idx = ((pt - center_) * inv_step_size_ + Eigen::Vector3d::Constant(0.5))
-            .array().floor().cast<int>().matrix() + CENTER_IDX_;
+            .cast<int>() + CENTER_IDX_;
 
   if (idx(0) < 0 || idx(0) >= POOL_SIZE_(0) || idx(1) < 0 || idx(1) >= POOL_SIZE_(1) ||
       idx(2) < 0 || idx(2) >= POOL_SIZE_(2)) {

@@ -29,6 +29,10 @@ public:
                      bool flag_randomPolyTraj, double start_yaw);
   bool EmergencyStop(Eigen::Vector3d stop_pos);
   void initPlanModules(rclcpp::Node *node, PlanningVisualization::Ptr vis = nullptr);
+  void recordTerminalMap() const;
+  void setReplanDeadline(std::chrono::steady_clock::time_point deadline) {
+    bspline_optimizer_rebound_->a_star_->setDeadline(deadline);
+  }
 
   PlanParameters pp_;
   LocalTrajData local_data_;

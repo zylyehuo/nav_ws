@@ -156,7 +156,7 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
     ratio = std::max(0.0, std::min(1.0, ratio));
 
     const double z = search_start(2) + ratio * (search_end(2) - search_start(2));
-    return static_cast<int>(std::floor((z - center_(2)) * inv_step_size_ + 0.5)) + CENTER_IDX_(2);
+    return static_cast<int>((z - center_(2)) * inv_step_size_ + 0.5) + CENTER_IDX_(2);
   };
 
   // if ( start_pt(0) > -1 && start_pt(0) < 0 )
@@ -186,6 +186,8 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
   int num_iter = 0;
   while (!openSet_.empty()) {
     const auto time_2 = std::chrono::steady_clock::now();
+    if (time_2 >= deadline_)
+      return ASTAR_RET::SEARCH_ERR;
     if (std::chrono::duration<double>(time_2 - time_1).count() > 0.2) {
       RCLCPP_WARN(rclcpp::get_logger("path_searching"),
                   "Failed in A-star path search: 0.2 second time limit exceeded");

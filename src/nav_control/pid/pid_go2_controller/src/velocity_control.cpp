@@ -14,6 +14,7 @@ void ClosedLoopController::publishStop(double yaw_rate) {
   geometry_msgs::msg::Twist cmd;
   cmd.angular.z = std::clamp(yaw_rate, -max_vyaw_, max_vyaw_);
   last_command_world_.setZero();
+  last_command_yaw_rate_ = cmd.angular.z;
   cmd_vel_pub_->publish(cmd);
 }
 
@@ -46,7 +47,8 @@ void ClosedLoopController::publishReference(const rclcpp::Time &stamp,
 geometry_msgs::msg::Twist ClosedLoopController::trackingCommand(const Eigen::Vector2d &pos_error,
                                                                 Eigen::Vector3d vel_des,
                                                                 double yaw_error,
-                                                                double progress_rate, double dt) {
+                                                                double progress_rate, double dt,
+                                                                double body_yaw) {
   const double position_gain = geometric_path_ ? kp_pos_path_ : kp_pos_;
   if (geometric_path_) {
     const double remaining = (path_points_.back() - odom_pos_).head<2>().norm();
@@ -78,8 +80,8 @@ geometry_msgs::msg::Twist ClosedLoopController::trackingCommand(const Eigen::Vec
     }
   }
   const Eigen::Vector2d vel_world = clampNorm(velocity_request, std::max(max_vx_, max_vy_));
-  const double c = std::cos(odom_yaw_);
-  const double s = std::sin(odom_yaw_);
+  const double c = std::cos(body_yaw);
+  const double s = std::sin(body_yaw);
   geometry_msgs::msg::Twist command;
   command.linear.x = std::clamp(c * vel_world.x() + s * vel_world.y(), -max_vx_, max_vx_);
   command.linear.y = std::clamp(-s * vel_world.x() + c * vel_world.y(), -max_vy_, max_vy_);
@@ -214,13 +216,23 @@ void ClosedLoopController::cmdCallback() {
   // straight. Never extrapolate stale, unstamped or future measurements.
   Eigen::Vector2d feedback_error = pos_error;
   const double age = (current_time.nanoseconds() - odom_stamp_ns_) * 1e-9;
-  if (odom_stamp_ns_ > 0 && age > 0.0 && age <= 0.2 && odom_velocity_world_.head<2>().allFinite())
+  double body_yaw = odom_yaw_;
+  if (odom_stamp_ns_ > 0 && age > 0.0 && age <= 0.2 && odom_velocity_world_.head<2>().allFinite()) {
     feedback_error -= odom_velocity_world_.head<2>() * age;
-  auto command = trackingCommand(feedback_error, vel_des, yaw_error, progress_rate, dt);
-  // Completion always uses the measured position.
+    // Rotate the world velocity into the body frame at command time.
+    // Some odometry sources omit angular twist. Use the last bounded
+    // turn command for this short interval, never across a clock reset.
+    if (dt > 0.0)
+      body_yaw += last_command_yaw_rate_ * age;
+  }
+  auto command = trackingCommand(feedback_error, vel_des, yaw_error, progress_rate, dt, body_yaw);
+  // A delayed pose can still be inside the finish radius while the
+  // robot has already coasted past it. Keep feedback active in that
+  // case. An extrapolation alone can never acknowledge completion.
   if ((exec_time_ >= traj_duration_ ||
        (geometric_path_ && (path_points_.back() - odom_pos_).head<2>().norm() < finish_dist_)) &&
-      pos_error.norm() < finish_dist_ && (!use_path_orientation_ || std::abs(yaw_error) < 0.05)) {
+      pos_error.norm() < finish_dist_ && feedback_error.norm() < finish_dist_ &&
+      (!use_path_orientation_ || std::abs(yaw_error) < 0.05)) {
     command = geometry_msgs::msg::Twist();
     last_command_world_.setZero();
     // A local plan ending is not the same as the navigation goal ending.
@@ -232,6 +244,7 @@ void ClosedLoopController::cmdCallback() {
     completed_pub_->publish(result);
     completion_sent_ = true;
   }
+  last_command_yaw_rate_ = command.angular.z;
   cmd_vel_pub_->publish(command);
 }
 

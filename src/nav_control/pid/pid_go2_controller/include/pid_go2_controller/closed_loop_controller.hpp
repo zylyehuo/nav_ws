@@ -47,7 +47,7 @@ private:
                         const Eigen::Vector3d &vel_des);
   geometry_msgs::msg::Twist trackingCommand(const Eigen::Vector2d &pos_error,
                                             Eigen::Vector3d vel_des, double yaw_error,
-                                            double progress_rate, double dt);
+                                            double progress_rate, double dt, double body_yaw);
   void cmdCallback();
 
   rclcpp::Subscription<nav_interfaces::msg::NavStop>::SharedPtr stop_sub_;
@@ -66,6 +66,7 @@ private:
   Eigen::Vector3d odom_velocity_world_{Eigen::Vector3d::Zero()};
   Eigen::Vector3d odom_pos_{Eigen::Vector3d::Zero()};
   double odom_yaw_{0.0};
+  double last_command_yaw_rate_{0.0};
 
   std::vector<Eigen::Vector3d> path_points_;
   std::vector<double> path_times_;

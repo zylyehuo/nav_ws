@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 namespace {
+constexpr auto collision_period = std::chrono::milliseconds(50);
 template <typename T>
 T load_parameter(rclcpp::Node *node, const std::string &name, const T &default_value) {
   if (!node->has_parameter(name))
@@ -86,7 +87,7 @@ void SCANReplanFSM::init(rclcpp::Node *node) {
       rclcpp::create_timer(node_, node_->get_clock(), rclcpp::Duration::from_seconds(0.01),
                            std::bind(&SCANReplanFSM::execFSMCallback, this));
   safety_timer_ =
-      rclcpp::create_timer(node_, node_->get_clock(), rclcpp::Duration::from_seconds(0.05),
+      rclcpp::create_timer(node_, node_->get_clock(), rclcpp::Duration(collision_period),
                            std::bind(&SCANReplanFSM::checkCollisionCallback, this));
   odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
       "body_pose", rclcpp::SensorDataQoS().keep_last(1),
@@ -468,8 +469,10 @@ void SCANReplanFSM::publishSelfInflationMarker() {
 
 void SCANReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call) {
 
-  if ((new_state == GEN_NEW_TRAJ || new_state == REPLAN_TRAJ) && exec_state_ != new_state)
+  if ((new_state == GEN_NEW_TRAJ || new_state == REPLAN_TRAJ) && exec_state_ != new_state) {
     generation_start_ = node_->now();
+    longest_failed_attempt_ = 0.0;
+  }
   if (new_state == exec_state_)
     continuously_called_times_++;
   else
@@ -509,6 +512,7 @@ void SCANReplanFSM::printFSMExecState() {
 void SCANReplanFSM::execFSMCallback() {
   refreshLatestOdometry();
   updateLocalTrajTimeFreeze();
+  bool failed_generation = false;
 
   static int fsm_num = 0;
   fsm_num++;
@@ -562,6 +566,13 @@ void SCANReplanFSM::execFSMCallback() {
   }
 
   case GEN_NEW_TRAJ: {
+    // A timer tick can arrive late after map integration. Check the
+    // remaining budget again before entering a synchronous solve.
+    if (replan_fail_count_ > 0) {
+      finishProcess();
+      if (exec_state_ != GEN_NEW_TRAJ)
+        return;
+    }
     // The first pose may precede both the registered scan and the timer
     // that fuses it. Do not run rebound against an untouched grid.
     if (!planner_manager_->grid_map_->hasFusedObservation()) {
@@ -585,6 +596,7 @@ void SCANReplanFSM::execFSMCallback() {
     else
       flag_random_poly_init = true;
 
+    const auto attempt_start = node_->now();
     bool success = callReboundReplan(true, flag_random_poly_init);
     if (success) {
 
@@ -592,6 +604,9 @@ void SCANReplanFSM::execFSMCallback() {
       changeFSMExecState(EXEC_TRAJ, "FSM");
       flag_escape_emergency_ = true;
     } else {
+      longest_failed_attempt_ = std::max(longest_failed_attempt_,
+                                       (node_->now() - attempt_start).seconds());
+      failed_generation = true;
       replan_fail_count_++;
       changeFSMExecState(GEN_NEW_TRAJ, "FSM");
     }
@@ -739,6 +754,10 @@ void SCANReplanFSM::execFSMCallback() {
   }
 
   finishProcess();
+  // Only capture in the same callback as the failed solve. A later timer
+  // can see an updated map even if no subsequent plan was requested.
+  if (failed_generation && exec_state_ == EMERGENCY_STOP)
+    planner_manager_->recordTerminalMap();
 
   data_disp_.header.stamp = node_->now();
   data_disp_pub_->publish(data_disp_);
@@ -750,9 +769,14 @@ void SCANReplanFSM::finishProcess() {
   bool expired = false;
   if (exec_state_ == GEN_NEW_TRAJ && generation_retry_seconds_ > 0.0 && replan_fail_count_ > 0) {
     const auto now = node_->now();
-    if (now < generation_start_)
+    if (now < generation_start_) {
       generation_start_ = now;
-    expired = (now - generation_start_).seconds() >= generation_retry_seconds_;
+      longest_failed_attempt_ = 0.0;
+    }
+    // Stopped solves run to completion. Reserve enough time to repeat the
+    // slowest failed call observed in this generation phase.
+    const double remaining = generation_retry_seconds_ - (now - generation_start_).seconds();
+    expired = remaining <= longest_failed_attempt_;
   }
   if (expired || replan_fail_count_ >= max_replan_fail_count_) {
     RCLCPP_WARN(node_->get_logger(),
@@ -766,6 +790,9 @@ void SCANReplanFSM::finishProcess() {
 }
 
 bool SCANReplanFSM::planFromCurrentTraj() {
+  // All replacement seeds share one monitor period. Map fusion and
+  // collision checks run on this same executor while the old plan moves.
+  replan_deadline_ = std::chrono::steady_clock::now() + collision_period;
   LocalTrajData *info = &planner_manager_->local_data_;
   rclcpp::Time time_now = node_->now();
   double t_cur = (time_now - info->start_time_).seconds();
@@ -960,6 +987,11 @@ void SCANReplanFSM::checkCollisionCallback() {
 
 bool SCANReplanFSM::callReboundReplan(bool flag_use_poly_init, bool flag_randomPolyTraj) {
 
+  const bool replacing = exec_state_ == REPLAN_TRAJ || exec_state_ == EXEC_TRAJ;
+  const auto deadline = replacing ? replan_deadline_ : std::chrono::steady_clock::time_point::max();
+  if (std::chrono::steady_clock::now() >= deadline)
+    return false;
+  planner_manager_->setReplanDeadline(deadline);
   getLocalTarget();
 
   bool plan_success = planner_manager_->reboundReplan(

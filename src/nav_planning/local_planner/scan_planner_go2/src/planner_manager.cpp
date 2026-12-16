@@ -60,6 +60,15 @@ SCANPlannerManager::~SCANPlannerManager() {
   std::cout << "des manager" << std::endl;
 }
 
+void SCANPlannerManager::recordTerminalMap() const {
+  if (debug_spline_stages_file_.empty())
+    return;
+  const std::string path = debug_spline_stages_file_ + ".terminal.attempt" +
+                           std::to_string(diagnostic_attempt_) + ".collision.txt";
+  if (!grid_map_->saveCollisionSnapshot(path))
+    RCLCPP_WARN(node_->get_logger(), "Cannot save terminal collision snapshot");
+}
+
 void SCANPlannerManager::recordSplineStage(const char *stage, const Eigen::MatrixXd &points,
                                           double interval) {
   if (debug_spline_stages_file_.empty())
@@ -439,6 +448,10 @@ bool SCANPlannerManager::reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d
   const bool initial_guidance_complete =
       bspline_optimizer_rebound_->initControlPoints(ctrl_pts, true, a_star_paths);
 
+  if (bspline_optimizer_rebound_->a_star_->deadlineReached()) {
+    recordSplineStage("replan_yield", ctrl_pts, ts);
+    return false;
+  }
   report_phase("initial_astar");
   t_init = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
 
@@ -450,6 +463,10 @@ bool SCANPlannerManager::reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d
 
   /*** STEP 2: OPTIMIZE ***/
   bool flag_step_1_success = bspline_optimizer_rebound_->BsplineOptimizeTrajRebound(ctrl_pts, ts);
+  if (bspline_optimizer_rebound_->a_star_->deadlineReached()) {
+    recordSplineStage("replan_yield", ctrl_pts, ts);
+    return false;
+  }
   report_phase(flag_step_1_success ? "rebound_ok" : "rebound_failed");
   recordSplineStage(flag_step_1_success ? "rebound_ok" : "rebound_failed", ctrl_pts, ts);
   cout << "first_optimize_step_success=" << flag_step_1_success << endl;
