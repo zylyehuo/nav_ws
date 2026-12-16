@@ -464,6 +464,18 @@ class GaitTest(unittest.TestCase):
             self.assertAlmostEqual(u[hip], sign * .2)
             self.assertAlmostEqual(u[hip+2], -1.85)
 
+    def test_hind_support_before_front_shank_touches_tread(self):
+        self.a.level = 1.
+        self.a.gravity = np.array([-.27, .15, -.95])
+        q = np.array([0., .88, -1.58, 0., .62, -1.79,
+                      0., 1.55, -1.95, 0., 1.45, -1.73])
+        for thigh, expected in [(1.55, -1.65), (1.1, -2.0)]:
+            q[7] = thigh
+            u = q.copy()
+            u[8] = -2.0
+            self.a.constrain(self.cmd, q, np.zeros(12), u)
+            self.assertAlmostEqual(u[8], expected)
+
     def test_rear_support_at_high_pitch(self):
         self.scan(-0.33)
         g = np.array([-.45, -.14, -.882])
@@ -723,6 +735,21 @@ class GaitTest(unittest.TestCase):
         self.a.constrain(self.cmd, q, np.zeros(12), u)
         self.assertAlmostEqual(u[2], -1.65)
         self.assertAlmostEqual(u[5], -2.45)
+
+    def test_hip_splay_on_braced_front_pair(self):
+        self.a.level = 1.
+        self.a.tick = 25.862
+        for side in (1, 4):
+            self.a.front_support[side] = 25.842
+            q = np.tile([0., .8, -1.5], 4)
+            q[:6] = [-.12, 1.13, -1.55, .15, .76, -1.07]
+            for knee, limit in [(-1.55, .25), (-1.90, .55)]:
+                q[side + 1] = knee
+                u = q.copy()
+                u[0], u[3] = -.55, .55
+                self.a.constrain(self.cmd, q, np.zeros(12), u)
+                np.testing.assert_allclose(u[[0, 3]], [-limit, limit])
+            self.a.front_support[side] = -float("inf")
 
     def test_rise_decay(self):
         self.scan(-0.33)

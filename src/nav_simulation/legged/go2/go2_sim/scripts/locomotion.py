@@ -431,6 +431,12 @@ class TerrainAssist:
                           (-side * self.gravity[1] - 0.14) / 0.04)
             if support > 0.:
                 target[thigh + 1] = max(target[thigh + 1], -2.25 + 0.60 * min(1., support))
+            # A backward slide with both hind legs trailing pulls a
+            # planted front foot past the shoulder. Recover hind support
+            # before the pitched trunk settles onto the front shank.
+            if (self.gravity[0] < -.24 and min(q[7], q[10]) > 1.35
+                    and min(q[2] + 2. * q[1], q[5] + 2. * q[4]) < -.35):
+                target[thigh + 1] = max(target[thigh + 1], -1.65)
             # If the leg is already reaching behind the tread, retract
             # it before the calf is pulled against the next edge.
             if angle > .75 and q[thigh] + .04 * dq[thigh] > 1.60:
@@ -453,6 +459,14 @@ class TerrainAssist:
             if side * q[thigh - 1] > 0.30:
                 target[thigh - 1] = side * min(0.20, side * target[thigh - 1])
                 target[thigh + 1] = max(target[thigh + 1], -1.85)
+
+        # A braced front foot can skate sideways along the riser.
+        # Keep the loaded pair from splaying while the knee is held.
+        # Release on toe-off so the policy can place the swinging foot.
+        if (min(self.tick - t for t in self.front_support.values()) < .12
+                and min(q[2], q[5]) > -1.75):
+            target[0] = max(target[0], -.25)
+            target[3] = min(target[3], .25)
 
         # During a failed toe-off the policy may drive the front knee
         # past its limit even with a neutral hip abduction angle.
