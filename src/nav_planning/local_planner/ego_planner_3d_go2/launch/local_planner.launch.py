@@ -11,13 +11,14 @@ def setup(context):
     share = Path(get_package_share_directory('ego_planner_3d_go2'))
     if v('cloud_is_world').lower() != 'true':
         raise ValueError('This planner requires registered world-frame cloud')
+    profile = 'planner_flat.yaml' if v('terrain') == 'flat' else 'planner.yaml'
     return [
         Node(
             package='ego_planner_3d_go2',
             executable='local_planner',
             output='screen',
             parameters=[
-                v('planner_config') or str(share / 'config/planner.yaml'),
+                v('planner_config') or str(share / 'config' / profile),
                 {
                     'use_sim_time': v('use_sim_time').lower() == 'true',
                     'global_frame': v('global_frame'),
@@ -48,6 +49,7 @@ def generate_launch_description():
                 'use_sim_time': 'false',
                 'global_frame': 'map',
                 'body_height': '0.3',
+                'terrain': 'flat',
                 'planner_config': '',
                 'use_reference_path': 'false',
                 'cloud_is_world': 'true',

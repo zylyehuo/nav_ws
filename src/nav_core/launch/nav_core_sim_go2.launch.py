@@ -94,11 +94,15 @@ def spawn_go2(value):
 
 def setup(context):
     interfaces = interface_values(context)
+    terrain = _navigation['terrain_profile'](context)
 
     def value(key):
         if key in interfaces:
             return interfaces[key]
-        return LaunchConfiguration(key).perform(context)
+        setting = LaunchConfiguration(key).perform(context)
+        if key == 'terrain_assist' and setting == 'auto':
+            return 'true' if terrain == 'floor' else 'false'
+        return setting
 
     mode = value("mode")
     if mode not in ("mapping", "nav"):
@@ -168,6 +172,7 @@ def setup(context):
                     'rviz_tf': LaunchConfiguration('rviz_tf'),
                     'rviz_frame': rviz_frame,
                     'config': LaunchConfiguration('config'),
+                    'terrain': terrain,
                     'planner_config': LaunchConfiguration('planner_config'),
                     'global_planner_config': LaunchConfiguration('global_planner_config'),
                     **{k: value(k) for k in INTERFACE_DEFAULTS},
@@ -193,12 +198,13 @@ def generate_launch_description():
                 'locomotion', default_value='robot_lab', choices=['robot_lab', 'planar']
             ),
             DeclareLaunchArgument(
-                'terrain_assist', default_value='false', choices=['true', 'false'],
+                'terrain_assist', default_value='auto', choices=['auto', 'true', 'false'],
                 description='Use forward lidar to adapt the Go2 walking policy on uneven ground.',
             ),
             DeclareLaunchArgument('body_height', default_value='0.3'),
             DeclareLaunchArgument('mode', default_value='nav'),
             DeclareLaunchArgument('config', default_value=str(share / 'config/nav_core.yaml')),
+            DeclareLaunchArgument('terrain', default_value='', choices=['', 'flat', 'floor']),
             DeclareLaunchArgument('planner_config', default_value=''),
             DeclareLaunchArgument('global_planner_config', default_value=''),
             # Default world: default_world/worlds/default.world, spawn (-21, 0, 0.34), yaw 0.

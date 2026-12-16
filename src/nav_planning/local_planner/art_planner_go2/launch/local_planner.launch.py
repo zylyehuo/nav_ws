@@ -102,6 +102,7 @@ def generate_launch_description():
                 'tf_static_topic': '/tf_static',
                 'global_frame': 'map',
                 'body_height': '0.3',
+                'terrain': 'flat',
                 'planner_config': '',
                 'use_reference_path': 'false',
                 'cloud_is_world': 'true',

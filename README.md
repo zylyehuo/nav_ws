@@ -61,10 +61,10 @@ colcon build
 source install/setup.bash
 ```
 
-建图和定位各自维护依赖。首次使用下面示例中的 Super-LIO 时，在单独终端构建：
+建图和定位各自维护依赖。首次使用下面示例中的 Elevator-LIO 时，在单独终端构建：
 
 ```bash
-cd ~/nav_ws/src/nav_localization/super_lio
+cd ~/nav_ws/src/nav_localization/elevator_lio
 source /opt/ros/humble/setup.bash
 ./build.sh
 ```
@@ -80,13 +80,13 @@ ros2 launch nav_core nav_core_sim_go2.launch.py \
   world:="$(ros2 pkg prefix --share obstacles_world)/worlds/100.world"
 ```
 
-**终端二｜启动 Super-LIO 无图定位。** 保持机器人静止，等待初始化完成。
+**终端二｜启动 Elevator-LIO 无图定位。** 保持机器人静止，等待初始化完成。
 
 ```bash
-cd ~/nav_ws/src/nav_localization/super_lio
+cd ~/nav_ws/src/nav_localization/elevator_lio
 source /opt/ros/humble/setup.bash
-source install/local_setup.bash
-ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
+source install/setup.bash
+ros2 launch lio go2_odom_nomap.launch.py use_sim_time:=true
 ```
 
 **在 RViz 中发送目标。** 将 Fixed Frame 设为定位输出的全局参考系（默认 `map`）。收到有效定位后，选择 **3D Nav Goal**（快捷键 **G**），左键拖动设置目标位置和朝向。工具的 **Height** 填写目标处机身在该参考系中的高度。松开左键后，导航开始执行。
@@ -96,14 +96,20 @@ ros2 launch super_lio go2_odom_nomap.launch.py use_sim_time:=true rviz:=false
 | 用途 | 入口与操作 |
 | --- | --- |
 | 密集障碍 | 在上面的仿真命令中切换 `100.world`、`300.world` 或 `500.world`。[场景文件](src/nav_simulation/sim_worlds/obstacles/worlds) |
-| 多楼层 | 使用 `floor_world` 包中的 `worlds/floor.world`，设置出生位姿 `x:=-5.3 y:=6.5 z:=0.40 yaw:=-1.5708`。[楼层场景](src/nav_simulation/sim_worlds/floor/worlds) |
+| 多楼层 | 使用 `floor_world` 包中的 `worlds/floor.world`，添加 `terrain:=floor` 并设置出生位姿 `x:=-5.3 y:=6.5 z:=0.40 yaw:=-1.5708`。[楼层场景](src/nav_simulation/sim_worlds/floor/worlds) |
 | 有图定位 | 终端二改用 `go2_odom.launch.py`，通过 `map:=/path/to/map.pcd` 选择与场景对应的地图，在 RViz 用 **2D Pose Estimate** 给出初始位置和朝向。先验 PCD 需自行准备。 |
 | 遥控建图 | 仿真入口添加 `mode:=mapping`，在单独终端启动对应入口，CT-LIO 用 `run_go2.launch.py`，FAST-LIO2 和 LIGO 用 `mapping_go2.launch.py`。[建图工作空间](src/nav_mapping) |
 | 实物导航 | 启动传感器驱动与定位，核对坐标系、外参和速度指令话题，然后运行 `ros2 launch nav_core nav_core.launch.py use_sim_time:=false`。 |
 
+三张密集障碍世界沿用 SCAN 模拟器 Mockamap 的抽样顺序和种子 127，按论文的 40 × 20 m 区域、0.2–0.5 m 柱宽和本地仿真配置的 2 m 柱高生成。100 柱和 300 柱分别取 500 柱序列的前 100 根和 300 根。[场景测试](src/nav_simulation/sim_worlds/obstacles/test/test_pillars.py)逐柱核对物理碰撞盒和显示网格。Gazebo 使用实体柱与仿真雷达，和 MARSIM 的点云采样存在差异。论文没有给出图 7 对应的随机种子。
+
 ## 配置与运行控制
 
 通过 `global_planner`、`local_planner`、`plan_optimizer` 和 `controller` 分别选择全局规划器、局部规划器、优化器和跟踪控制器。接入机器人时，在 `odom_robo` 配置定位 IMU 到本体的外参，在 `interfaces` 指定定位、传感器和速度话题。[框架配置](src/nav_core/config/nav_core.yaml)
+
+同一场景下更换局部规划器时，只修改 `local_planner` 后重新启动。场景用 `terrain: flat`（默认平地）或 `terrain: floor`（跨层）指定，命令行 `terrain:=...` 优先。该设置不会更换世界文件或出生位姿。仿真步态辅助默认随地形切换，局部模块自行选择包内配置。手动传入的 `terrain_assist` 和 `planner_config` 分别覆盖对应的自动选择，切换模块前应移除专用参数。
+
+关闭全局规划时，框架把目标点直接交给下一阶段。使用 `global_planner: fixed_route_planner` 时，用 `global_planner_config:=/绝对路径/route.yaml` 提供同一坐标系的路线，需自行核实路线与场景是否匹配。局部规划和独立优化分别设为 `false` 时，框架原样转发上一阶段路径。当前没有注册独立优化器，局部算法内部的优化仍由各模块执行。
 
 `/pause` 和 `/emergency_stop` 均为 `std_msgs/msg/Bool`，默认值为 `false`。两者的触发与恢复过程见[任务状态机](#任务状态机)。
 
