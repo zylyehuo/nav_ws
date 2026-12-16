@@ -57,7 +57,8 @@ std::string debug_input_file;
 unsigned long failed_query_count = 0;
 double first_failed_query = -1.0;
 double last_failed_query = -1.0;
-double solver_retry_seconds = 5.0;
+double blocked_x = 0., blocked_y = 0.;
+double solver_retry_seconds = 2.0;
 double vehicleLength = 0.6;
 double vehicleWidth = 0.6;
 double sensorOffsetX = 0;
@@ -517,7 +518,7 @@ int main(int argc, char **argv) {
   node = std::make_shared<rclcpp::Node>("local_planner");
 
   pathFolder = node->declare_parameter("pathFolder", pathFolder);
-  solver_retry_seconds = node->declare_parameter("solver_retry_seconds", 5.0);
+  solver_retry_seconds = node->declare_parameter("solver_retry_seconds", 2.0);
   if (!std::isfinite(solver_retry_seconds) || solver_retry_seconds <= 0.0)
     throw std::invalid_argument("solver_retry_seconds must be finite and positive");
   debug_input_file = node->declare_parameter("debug_input_file", std::string{});
@@ -532,6 +533,9 @@ int main(int argc, char **argv) {
   checkObstacle = node->declare_parameter("checkObstacle", checkObstacle);
   checkRotObstacle = node->declare_parameter("checkRotObstacle", checkRotObstacle);
   adjacentRange = node->declare_parameter("adjacentRange", adjacentRange);
+  const double reference_lookahead = node->declare_parameter("reference_lookahead", adjacentRange);
+  if (!std::isfinite(reference_lookahead) || reference_lookahead <= 0.)
+    throw std::invalid_argument("reference_lookahead must be finite and positive");
   obstacleHeightThre = node->declare_parameter("obstacleHeightThre", obstacleHeightThre);
   groundHeightThre = node->declare_parameter("groundHeightThre", groundHeightThre);
   costHeightThre = node->declare_parameter("costHeightThre", costHeightThre);
@@ -701,10 +705,10 @@ int main(int argc, char **argv) {
       continue;
     }
     if (use_reference_path) {
-      // Use the native primitive evaluation range, not a generic task waypoint
-      // spacing. Primitive scores and collision checks remain unchanged.
+      // Look ahead along the supplied 3-D route independently of the
+      // obstacle search radius. A long chord can cut across a landing.
       const auto target =
-          reference_route.target(Eigen::Vector3d(vehicleX, vehicleY, vehicleZ), adjacentRange);
+          reference_route.target(Eigen::Vector3d(vehicleX, vehicleY, vehicleZ), reference_lookahead);
       goalX = target.x();
       goalY = target.y();
     }
@@ -715,13 +719,6 @@ int main(int argc, char **argv) {
     if (finish_distance < 0.15) {
       have_goal = false;
       report("TRAJECTORY_FINISHED");
-      rate.sleep();
-      continue;
-    }
-
-    // A vertical-only task has no direction for the native planar scorer.
-    if (!use_reference_path && hypot(vehicleX - goalX, vehicleY - goalY) < 0.15) {
-      report("BLOCKED");
       rate.sleep();
       continue;
     }
@@ -990,10 +987,17 @@ int main(int argc, char **argv) {
         }
 
         if (selectedGroupID >= 0) {
+          // A 2-D primitive can finish under a goal on another level.
+          // Keep the native result distinct from an exhausted search.
+          const bool wrong_level = relativeGoalDis < 0.15 &&
+              std::abs(final_goal.z() - vehicleZ) >= 0.15 &&
+              std::hypot(final_goal.x() - vehicleX, final_goal.y() - vehicleY) < 0.15;
           if (!debug_input_file.empty()) {
             static unsigned long successes = 0;
+            static auto recorded_task = decltype(task.id()){};
             ++successes;
-            if ((successes & (successes - 1)) == 0) {
+            if (wrong_level || task.id() != recorded_task || (successes & (successes - 1)) == 0) {
+              recorded_task = task.id();
               const auto file = debug_input_file + ".success." + std::to_string(successes);
               saveScorerInput(file);
               RCLCPP_INFO(node->get_logger(), "Native selection %d, input %s", selectedGroupID, file.c_str());
@@ -1023,8 +1027,10 @@ int main(int argc, char **argv) {
 
           path.header.stamp = rclcpp::Time(static_cast<int64_t>(odomTime * 1e9));
           path.header.frame_id = "vehicle";
-          if (path.poses.size() < 2) {
-            report("BLOCKED");
+          if (wrong_level || path.poses.size() < 2) {
+            have_goal = false;
+            report(wrong_level ? "FAILED: planar endpoint on another level"
+                               : "FAILED: selected primitive has no executable segment");
           } else {
             nav_interfaces::msg::NavPlan result;
             result.task_id = task.id();
@@ -1111,14 +1117,20 @@ int main(int argc, char **argv) {
       }
       pathScale = defPathScale;
 
-      if (pathFound)
+      // Short, intermittent selections can leave the robot oscillating
+      // at one obstacle. End that retry window on progress, a clock
+      // reset, or half a second without another failed observation.
+      if (odomTime < last_failed_query || odomTime - last_failed_query > 0.5 ||
+          (pathFound && std::hypot(vehicleX - blocked_x, vehicleY - blocked_y) >=
+                            0.5 * vehicleLength))
         first_failed_query = -1.0;
       if (!pathFound) {
-        // This block executes only on a new planner cloud. Disconnected
-        // observation intervals do not count as continuous scoring failures.
-        if (first_failed_query < 0.0 || odomTime < last_failed_query || odomTime-last_failed_query > 0.5)
-          first_failed_query = odomTime;
         last_failed_query = odomTime;
+        if (first_failed_query < 0.0) {
+          first_failed_query = odomTime;
+          blocked_x = vehicleX;
+          blocked_y = vehicleY;
+        }
         const bool exhausted = odomTime-first_failed_query >= solver_retry_seconds;
         // Optional exact scorer input for upstream replay. Logarithmic capture
         // bounds I/O during a persistent failure; disabled in normal operation.

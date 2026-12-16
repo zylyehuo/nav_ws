@@ -38,4 +38,4 @@
     goalClearRange: 0.5
     goalX: 0.0
     goalY: 0.0
-    solver_retry_seconds: 5.0  # 新观测持续无可行基元时报告失败
+    solver_retry_seconds: 2.0  # 新观测持续无可行基元时报告失败

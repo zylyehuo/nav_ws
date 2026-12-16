@@ -1,0 +1,5 @@
+/**:
+  ros__parameters:
+    # On narrow landings, limit departure from the goal bearing to
+    # 45 degrees (the Go2 tracking threshold is 0.8 radians).
+    dirThre: 45.0

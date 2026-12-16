@@ -1,0 +1,5 @@
+/**:
+  ros__parameters:
+    # Follow one executable prefix along the supplied route. Retain the
+    # full native direction window for lateral corrections on stairs.
+    reference_lookahead: 1.25

@@ -2,7 +2,7 @@
   ros__parameters:
     scanVoxelSize: 0.05
     decayTime: 2.0
-    noDecayDis: 4.0
+    noDecayDis: 0.5  # Activate the native no-data check once clear of the Go2 footprint.
     clearingDis: 8.0
     useSorting: false
     quantileZ: 0.25
@@ -17,10 +17,10 @@
     minDyObsVFOV: -16.0
     maxDyObsVFOV: 16.0
     minDyObsPointNum: 1
-    noDataObstacle: false
-    noDataBlockSkipNum: 0
+    noDataObstacle: true  # Do not drive into unobserved space beyond a ledge.
+    noDataBlockSkipNum: 1  # Ignore single-cell gaps inside the lidar blind spot.
     minBlockPointNum: 10
-    vehicleHeight: 1.5
+    vehicleHeight: 0.70  # Extended Go2 stance plus lidar and 0.10 m clearance.
     voxelPointUpdateThre: 100
     voxelTimeUpdateThre: 2.0
     minRelZ: -2.5
