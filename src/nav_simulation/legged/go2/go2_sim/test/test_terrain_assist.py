@@ -74,6 +74,33 @@ class GaitTest(unittest.TestCase):
         self.msg.data = self.p.tobytes()
         self.a.scan(self.msg)
 
+    def test_stationary_landing_releases_climb_even_with_new_returns(self):
+        self.a.level = 1.
+        for i in range(25):
+            t = 1. + i * .02
+            self.a.last_rise = t
+            stride, g = self.a.references(t, self.g, np.zeros(3), np.zeros(12))
+        np.testing.assert_array_equal(stride, np.zeros(3))
+        np.testing.assert_array_equal(g, self.g)
+        self.assertTrue(self.a.ready_to_stand())
+        self.a.references(1.50, self.g, self.cmd, np.zeros(12))
+        self.assertGreater(self.a.level, 0.)
+        self.a.level = 1.
+        self.a.references(1.52, np.array([-.2, 0., -.98]), np.zeros(3), np.zeros(12))
+        self.assertEqual(self.a.level, 1.)
+        self.assertFalse(self.a.ready_to_stand())
+
+    def test_stop_releases_shoulder_bias_before_fixed_stand(self):
+        self.a.level = 1.
+        for i in range(25):
+            t = 1. + i * .02
+            self.a.last_rise = t
+            self.a.references(t, np.array([-.16, -.04, -.986]), np.zeros(3), np.zeros(12))
+        self.assertEqual(self.a.level, 0.)
+        self.assertFalse(self.a.ready_to_stand())
+        self.a.references(1.50, self.g, np.zeros(3), np.zeros(12))
+        self.assertTrue(self.a.ready_to_stand())
+
     def test_slope_hold_releases_on_motion_or_tilt(self):
         for cause in ('request', 'tilt', 'rotation', 'reset'):
             self.a.reset()
@@ -282,6 +309,16 @@ class GaitTest(unittest.TestCase):
         u = np.tile([0., .11, -.45], 4)
         self.a.constrain(self.cmd, q, dq, u)
         np.testing.assert_allclose(u[1::3], .55)
+
+    def test_rear_landing_with_flexed_knee(self):
+        self.a.drop = 1.
+        self.a.gravity = np.array([-.10, .02, -.995])
+        q = np.tile([0., .804, -1.759], 4)
+        dq = np.tile([0., -3.68, 4.63], 4)
+        u = np.tile([0., .783, -1.285], 4)
+        self.a.constrain(self.cmd, q, dq, u)
+        np.testing.assert_allclose(u[1::3], [.783, .783, .85, .85])
+        np.testing.assert_allclose(u[2::3], -1.285)
 
     def test_shank_support_under_load(self):
         self.a.drop = 1.
@@ -653,6 +690,18 @@ class GaitTest(unittest.TestCase):
         np.testing.assert_allclose(u[1:3], [.65, -1.30])
         np.testing.assert_allclose(u[3:], q[3:])
 
+    def test_front_support_before_fast_knee_fold(self):
+        self.a.level = 1.
+        self.a.gravity = np.array([.08, -.06, -.995])
+        q = np.tile([0., .8, -1.5], 4)
+        q[4:6] = [.90, -1.70]
+        dq = np.zeros(12)
+        dq[4:6] = [11.55, -20.06]
+        u = q.copy()
+        u[4:6] = [1.47, -3.37]
+        self.a.constrain(self.cmd, q, dq, u)
+        np.testing.assert_allclose(u[4:6], [.70, -1.37])
+
     def test_front_support_when_tipping_forward(self):
         self.a.level = 1.
         self.a.gravity = np.array([.14, .06, -.99])
@@ -750,6 +799,18 @@ class GaitTest(unittest.TestCase):
                 self.a.constrain(self.cmd, q, np.zeros(12), u)
                 np.testing.assert_allclose(u[[0, 3]], [-limit, limit])
             self.a.front_support[side] = -float("inf")
+
+    def test_braced_pair_stays_loaded_during_forward_pitch(self):
+        self.a.level = 1.
+        self.a.gravity = np.array([.16, -.07, -.98])
+        self.a.tick = 103.48
+        self.a.front_support[1] = 103.46
+        q = np.tile([0., .8, -1.5], 4)
+        q[:6] = [-.25, 1.22, -1.78, .26, .88, -1.54]
+        u = q.copy()
+        u[:6] = [-.55, 1.1, -2.2, .55, .36, -1.12]
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_allclose(u[[0, 3]], [-.25, .25])
 
     def test_braced_thigh_rejects_intermittent_fold_on_riser(self):
         self.a.level = 1.

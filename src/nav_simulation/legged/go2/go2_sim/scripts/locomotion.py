@@ -180,6 +180,15 @@ class TerrainAssist:
         # Hold through the close blind spot until the rear feet clear the edge.
         age = t - self.last_rise
         active = 0 <= age < (3.5 if gravity[0] < -0.1 else 2.8) and command[0] >= 0.0
+        # A rise ahead of a level landing is relevant to the next stride,
+        # not to a stop. Fade the pitch bias and shoulder lift together.
+        # Keep the observation so motion can resume with step assistance.
+        # Shoulder lift alone can pitch a stationary trunk past the
+        # fixed-stand threshold. Use the climb threshold below to
+        # release lift, but still require level balance to stand.
+        if (np.max(np.abs(command)) <= 1e-6 and -.18 < gravity[0] < .10
+                and abs(gravity[1]) < .10):
+            active = False
         self.level += np.clip(float(active) - self.level, -0.05, 0.06)
         # At the top the lidar can already see a lower surface on
         # the landing while the hind feet are still climbing. Wait for
@@ -315,6 +324,12 @@ class TerrainAssist:
                 # under load. A thigh correction alone cannot overcome
                 # this. Maintain extension until the shank is upright.
                 shank = q[thigh] + q[knee] + np.arcsin(np.clip(self.gravity[0], -1., 1.))
+                # A trailing leg can reach the lower surface with the
+                # knee still bent. Brake its forward swing as extension
+                # starts, before the shank bears against the edge.
+                if (thigh >= 6 and shank < -.8 and dq[knee] > .5
+                        and dq[thigh] < -3. and target[knee] > q[knee]):
+                    target[thigh] += self.drop * max(0., .85 - target[thigh])
                 if (q[knee] > -1.0 and .40 < q[thigh] < .65 and shank < -.30
                         and dq[knee] < 0. and dq[thigh] > 0.):
                     target[knee] += self.drop * max(0., -.60 - target[knee])
@@ -462,9 +477,10 @@ class TerrainAssist:
 
         # A braced front foot can skate sideways along the riser.
         # Keep the loaded pair from splaying while the knee is held.
-        # Release on toe-off so the policy can place the swinging foot.
+        # During a nose dive the loaded knee flexes too. Keep the hip
+        # constraint until the nose recovers, even past toe-off angle.
         if (min(self.tick - t for t in self.front_support.values()) < .12
-                and min(q[2], q[5]) > -1.75):
+                and (min(q[2], q[5]) > -1.75 or self.gravity[0] >= .035)):
             target[0] = max(target[0], -.25)
             target[3] = min(target[3], .25)
 
@@ -501,7 +517,10 @@ class TerrainAssist:
             # A toe can slide down a riser without saturating the
             # knee. Once the nose dips, finish the lift and plant
             # that foot rather than waiting for a full fold.
-            tipping = self.gravity[0] >= .035 and q[knee] < -1.75 and target[knee] < -1.8
+            # At fast toe-off the knee can pass the support threshold
+            # within a single policy tick while the nose is already down.
+            loaded_knee = q[knee] + .02 * min(dq[knee], 0.)
+            tipping = self.gravity[0] >= .035 and loaded_knee < -1.75 and target[knee] < -1.8
             # The policy can alternate a saturated knee with a large
             # rearward thigh swing just shy of saturation. Do not lift
             # the supporting toe off a riser for that single tick.
