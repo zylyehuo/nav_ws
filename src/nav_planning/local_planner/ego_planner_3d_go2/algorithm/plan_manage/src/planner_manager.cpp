@@ -1,4 +1,6 @@
-// #include <fstream>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <ego_planner/planner_manager.h>
 #include <thread>
 #include <stdexcept>
@@ -224,6 +226,29 @@ namespace ego_planner
     UniformBspline::parameterizeToBspline(ts, point_set, start_end_derivatives, ctrl_pts);
 
     vector<std::pair<int, int>> segments;
+    // The optimizer edits the control points and may rescale ts. Keep their
+    // inputs only for opt-in replay. The grid is read-only within this callback.
+    const char *trace = std::getenv("NAV_PLANNER_TRACE_DIR");
+    Eigen::MatrixXd initial;
+    if (trace && *trace)
+      initial = ctrl_pts;
+    const auto recordFailure = [&, initial_ts = ts](bool rebound_ok) {
+      if (!initial.size())
+        return;
+      std::ofstream out(std::string(trace) + "/" + std::to_string(count) + ".query");
+      if (!out)
+        return;
+      out << std::setprecision(17) << t_start.seconds() << ' ' << initial_ts << '\n';
+      grid_map_->writeReplayGeometry(out);
+      out << local_target_pt.transpose() << '\n' << start_pt.transpose() << '\n' << flag_polyInit << '\n';
+      for (const auto &derivative : start_end_derivatives)
+        out << derivative.transpose() << '\n';
+      out << initial.cols() << '\n' << initial << '\n';
+      grid_map_->writeInflatedIndices(out);
+      out << rebound_ok << '\n';
+      if (rebound_ok)
+        out << "0\n";
+    };
     segments = bspline_optimizer_->initControlPoints(ctrl_pts, true);
     // 计算时间差并更新时间
     auto now = node_->now();
@@ -285,6 +310,7 @@ namespace ego_planner
     cout << "plan_success=" << flag_step_1_success << endl;
     if (!flag_step_1_success)
     {
+      recordFailure(false);
       visualization_->displayOptimalList(ctrl_pts, 0);
       continous_failures_count_++;
       return false;
@@ -314,6 +340,7 @@ namespace ego_planner
 
       if (!flag_step_2_success)
       {
+        recordFailure(true);
         printf("\033[34mThis refined trajectory hits obstacles. It doesn't matter if appeares occasionally. But if continously appearing, Increase parameter \"lambda_fitness\".\n\033[0m");
         continous_failures_count_++;
         return false;

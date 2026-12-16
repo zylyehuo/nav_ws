@@ -838,6 +838,10 @@ void GridMap::odomCallback(const nav_msgs::msg::Odometry::SharedPtr odom)
 
 void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img)
 {
+  // A queued scan is only as recent as its acquisition time.
+  const rclcpp::Time stamp(img->header.stamp, node_->get_clock()->get_clock_type());
+  if ((node_->now() - stamp).seconds() > mp_.odom_depth_timeout_)
+    return;
 
   pcl::PointCloud<pcl::PointXYZ> latest_cloud;
   pcl::fromROSMsg(*img, latest_cloud);
@@ -943,7 +947,7 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr 
   if (!md_.has_cloud_)
     RCLCPP_INFO(node_->get_logger(), "First cloud integrated at %.6f", node_->now().seconds());
   md_.has_cloud_ = true;
-  md_.last_occ_update_time_ = node_->now();
+  md_.last_occ_update_time_ = stamp;
 }
 
 void GridMap::publishMap()

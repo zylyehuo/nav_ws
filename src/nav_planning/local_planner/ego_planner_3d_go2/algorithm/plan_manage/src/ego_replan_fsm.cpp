@@ -666,12 +666,13 @@ namespace ego_planner
       fsm_num = 0;
     }
 
-    // A goal may precede the first registered scan. Never solve against
-    // the empty startup buffer or classify missing input as infeasibility.
+    // A long waypoint fit can queue scans behind this single-threaded
+    // callback. Before issuing the first plan, wait for a fresh observation
+    // within the existing startup timeout. Never extend an executing plan.
     auto &info = planner_manager_->local_data_;
     std::optional<Eigen::Vector3d> measured_reference;
     const auto &grid = planner_manager_->grid_map_;
-    if (have_target_ && !grid->hasObservation() &&
+    if (have_target_ && !plan_identity_valid_ && (!grid->hasObservation() || grid->cloudExpired()) &&
         (exec_state_ == GEN_NEW_TRAJ || exec_state_ == SEQUENTIAL_START)) {
       if ((execution_now - generation_start_).seconds() > grid->observationTimeout())
         failTask("no initial map observation");

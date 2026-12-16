@@ -197,6 +197,17 @@ public:
     return md_.has_cloud_ && !md_.flag_use_depth_fusion &&
            (node_->now() - md_.last_occ_update_time_).seconds() > observationTimeout();
   }
+  void writeReplayGeometry(std::ostream &out) const {
+    out << mp_.map_origin_.transpose() << '\n' << mp_.map_size_.transpose() << '\n'
+        << mp_.map_voxel_num_.transpose() << '\n' << mp_.resolution_ << '\n';
+  }
+  void writeInflatedIndices(std::ostream &out) const {
+    const auto &cells = md_.occupancy_buffer_inflate_;
+    for (size_t i = 0; i < cells.size(); ++i)
+      if (cells[i])
+        out << i << ' ';
+    out << "-1\n";
+  }
   bool odomValid();
   void getRegion(Eigen::Vector3d &ori, Eigen::Vector3d &size);
   inline double getResolution();
