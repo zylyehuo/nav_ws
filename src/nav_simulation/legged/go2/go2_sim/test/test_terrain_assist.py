@@ -751,6 +751,21 @@ class GaitTest(unittest.TestCase):
                 np.testing.assert_allclose(u[[0, 3]], [-limit, limit])
             self.a.front_support[side] = -float("inf")
 
+    def test_braced_thigh_rejects_intermittent_fold_on_riser(self):
+        self.a.level = 1.
+        self.a.tick = 57.622
+        self.a.front_support[4] = 57.602
+        q = np.tile([0., .8, -1.5], 4)
+        q[4:6] = [1.25, -1.62]
+        u = q.copy()
+        u[4:6] = [1.92, -2.70]
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_allclose(u[4:6], [.90, -1.65])
+        self.a.tick += .14
+        u[4:6] = [1.92, -2.70]
+        self.a.constrain(self.cmd, q, np.zeros(12), u)
+        np.testing.assert_allclose(u[4:6], [1.92, -2.70])
+
     def test_rise_decay(self):
         self.scan(-0.33)
         for t in range(20):

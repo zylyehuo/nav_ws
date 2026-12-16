@@ -502,7 +502,12 @@ class TerrainAssist:
             # knee. Once the nose dips, finish the lift and plant
             # that foot rather than waiting for a full fold.
             tipping = self.gravity[0] >= .035 and q[knee] < -1.75 and target[knee] < -1.8
-            if not tipping and target[knee] >= -2.72:
+            # The policy can alternate a saturated knee with a large
+            # rearward thigh swing just shy of saturation. Do not lift
+            # the supporting toe off a riser for that single tick.
+            renewed_fold = (0. <= self.tick - self.front_support[thigh] < .12
+                            and target[thigh] > 1.10 and target[knee] < -1.80)
+            if not tipping and not renewed_fold and target[knee] >= -2.72:
                 continue
             # A single tick of support reverses the measured velocity,
             # but the policy may still be demanding the same extreme
