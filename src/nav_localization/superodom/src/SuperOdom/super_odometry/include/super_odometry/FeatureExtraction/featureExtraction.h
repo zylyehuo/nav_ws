@@ -42,7 +42,6 @@ namespace super_odometry {
     using std::atan2;
     using std::cos;
     using std::sin;
-    std::vector<std::queue<sensor_msgs::msg::PointCloud2::SharedPtr>> all_cloud_buf(2);
      
     constexpr unsigned int BLOCK_TIME_NS = 55296;   // Time in ns for one block (measurement + recharge)
     constexpr std::size_t NUM_BLOCKS = 12;    // Number of blocks in a Velodyne packet
