@@ -16,4 +16,6 @@
 | `false`，依次发送各层目标 | [local_planner_floor.yaml](config/local_planner_floor.yaml) | 将初始基元方向相对目标方向的偏差限制在 45° 内，避免在平台转角倒向下层通道 |
 | `fixed_route_planner`，提供整条路线 | [local_planner_floor_fixed.yaml](config/local_planner_floor_fixed.yaml) | 沿三维路线前视 1.25 m，保留 90° 候选方向范围 |
 
-`reference_lookahead` 仅用于从全局路线取局部目标，默认等于 `adjacentRange`。感知范围仍为 4.25 m。CMU 使用平面基元，任务完成按三维距离判断。到达目标的正上方或正下方时，若选出了基元但高度仍超差，节点报告楼层不符。该状态与原生评分没有可用基元分开报告。
+`reference_lookahead` 仅用于从全局路线取局部目标，默认等于 `adjacentRange`。前视距离包含机器人回到路线投影点的三维距离。若机器人离上次确认的投影点超过前视距离，先返回该点，暂停沿路线推进。感知范围仍为 4.25 m。
+
+CMU 使用平面基元，任务完成按三维距离判断。到达目标的正上方或正下方时，若选出了基元但高度仍超差，节点报告楼层不符。该状态与原生评分没有可用基元分开报告。

@@ -36,6 +36,7 @@ std::shared_ptr<rclcpp::Node> node;
 bool have_goal = false;
 bool use_reference_path = false;
 nav_trajectory::ReferenceRoute reference_route;
+Eigen::Vector3d route_anchor = Eigen::Vector3d::Zero();
 Eigen::Vector3d final_goal = Eigen::Vector3d::Zero();
 std::string global_frame;
 rclcpp::Publisher<nav_interfaces::msg::NavPlan>::SharedPtr plan_pub;
@@ -615,6 +616,7 @@ int main(int argc, char **argv) {
           return;
         if (!reference_route.assign(points))
           return;
+        route_anchor = points.front();
         final_goal = reference_route.end();
         first_failed_query = -1.0;
         have_goal = true;
@@ -705,10 +707,16 @@ int main(int argc, char **argv) {
       continue;
     }
     if (use_reference_path) {
-      // Look ahead along the supplied 3-D route independently of the
-      // obstacle search radius. A long chord can cut across a landing.
-      const auto target =
-          reference_route.target(Eigen::Vector3d(vehicleX, vehicleY, vehicleZ), reference_lookahead);
+      // The native scorer sees only XY. Do not advance the 3-D cursor
+      // along an upper return leg while driving beside or below a ramp.
+      // Rejoin the last projection before spending more route distance.
+      const Eigen::Vector3d position(vehicleX, vehicleY, vehicleZ);
+      Eigen::Vector3d target = route_anchor;
+      if ((position - route_anchor).norm() <= reference_lookahead) {
+        route_anchor = reference_route.target(position, 0.);
+        const double remaining = std::max(0., reference_lookahead - (position - route_anchor).norm());
+        target = reference_route.target(route_anchor, remaining);
+      }
       goalX = target.x();
       goalY = target.y();
     }
