@@ -32,7 +32,7 @@ inline bool findReboundIntersection(const Eigen::Vector3d &point,
       if (std::abs(denominator) < 1e-8)
         return false;
       const Eigen::Vector3d candidate =
-          path[index] + edge * normal.dot(point - path[index]) / denominator;
+          path[index] + edge * (normal.dot(point - path[index]) / denominator);
       if (!candidate.allFinite())
         return false;
       intersection = candidate;

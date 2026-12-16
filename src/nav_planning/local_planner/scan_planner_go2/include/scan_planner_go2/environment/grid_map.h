@@ -201,6 +201,7 @@ public:
   void reportCollisionChange(const Eigen::Vector3d &position, double yaw,
                              double time_to_collision);
   inline double getResolution();
+  double cylinderOffset() const { return mp_.double_cylinder_offset_; }
   Eigen::Vector3d getOrigin();
   int getVoxelNum();
 

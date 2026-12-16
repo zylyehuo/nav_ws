@@ -83,10 +83,19 @@ inline bool retimeToPlanarExecutionLimits(nav_trajectory::UniformBspline &spline
   if (velocity.head<2>().norm() > max_speed * (1.0 + 1e-6) ||
       acceleration.head<2>().norm() > max_acceleration * (1.0 + 1e-6)) return false;
   for (int attempt = 0; attempt < 6; ++attempt) {
-    const double ratio = std::max(maximumPlanarSplineSpeed(spline) / max_speed,
-        std::sqrt(maximumPlanarSplineAcceleration(spline) / max_acceleration));
-    if (!std::isfinite(ratio)) return false;
-    if (ratio <= 1.0 + 1e-6) return true;
+    const double speed = maximumPlanarSplineSpeed(spline);
+    const double acceleration_peak = maximumPlanarSplineAcceleration(spline);
+    if (!std::isfinite(speed) || !std::isfinite(acceleration_peak))
+      return false;
+
+    // Apply the execution tolerance before taking the square root. A tolerance
+    // on the time scale alone allows twice that error in acceleration.
+    if (speed <= max_speed * (1.0 + 1e-6) &&
+        acceleration_peak <= max_acceleration * (1.0 + 1e-6))
+      return true;
+
+    const double ratio = std::max(speed / max_speed,
+                                  std::sqrt(acceleration_peak / max_acceleration));
     const double interval = spline.getInterval() * ratio * (1.0 + 1e-5);
     Eigen::MatrixXd points = spline.getControlPoint();
     enforceCubicStartState(points, interval, position, velocity, acceleration);

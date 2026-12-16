@@ -27,18 +27,12 @@ struct GridNode {
   GridNodePtr cameFrom{NULL};
 };
 
-// Heap keys must not change when a node obtains a better path. Store the
-// score at insertion; decrease-key inserts a new entry and pop skips stale ones.
-struct OpenSetEntry {
-  GridNodePtr node;
-  double g_score;
-  double f_score;
-};
-
+// Match SCAN's queue order. The optimizer uses the resulting A* path
+// to construct plane intersections and rebound directions.
 class NodeComparator {
 public:
-  bool operator()(const OpenSetEntry &a, const OpenSetEntry &b) const {
-    return a.f_score > b.f_score;
+  bool operator()(const GridNode *a, const GridNode *b) const {
+    return a->fScore > b->fScore;
   }
 };
 
@@ -67,6 +61,8 @@ private:
     return grid_map_->getInflateOccupancy(pos, yaw);
   }
 
+  std::vector<int> horizontalSearchCells(const Eigen::Vector3i &start,
+                                         const Eigen::Vector3i &end) const;
   std::vector<GridNodePtr> retrievePath(GridNodePtr current);
 
   double step_size_, inv_step_size_;
@@ -79,7 +75,7 @@ private:
   // Stable node addresses, allocated only for cells reached by the search.
   std::vector<std::unique_ptr<GridNode>> grid_nodes_;
   GridNodePtr nodeAt(const Eigen::Vector3i &index);
-  std::priority_queue<OpenSetEntry, std::vector<OpenSetEntry>, NodeComparator> openSet_;
+  std::priority_queue<GridNodePtr, std::vector<GridNodePtr>, NodeComparator> openSet_;
 
   std::chrono::steady_clock::time_point deadline_{std::chrono::steady_clock::time_point::max()};
   int rounds_{0};
@@ -97,7 +93,8 @@ public:
   void initGridMap(GridMap::Ptr occ_map, const Eigen::Vector3i pool_size);
   void setDebugSnapshotPath(const std::string &path) { debug_snapshot_path_ = path; }
 
-  ASTAR_RET AstarSearch(const double step_size, Eigen::Vector3d start_pt, Eigen::Vector3d end_pt);
+  ASTAR_RET AstarSearch(double step_size, Eigen::Vector3d start_pt, Eigen::Vector3d end_pt,
+                        std::vector<int> *exhausted_search = nullptr);
 
   std::vector<Eigen::Vector3d> getPath();
 };

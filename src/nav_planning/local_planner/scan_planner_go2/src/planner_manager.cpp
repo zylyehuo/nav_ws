@@ -196,7 +196,6 @@ bool SCANPlannerManager::reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d
                                        Eigen::Vector3d start_acc, Eigen::Vector3d local_target_pt,
                                        Eigen::Vector3d local_target_vel, bool flag_polyInit,
                                        bool flag_randomPolyTraj, double start_yaw) {
-  bspline_optimizer_rebound_->setInitialYaw(start_yaw);
   ++diagnostic_attempt_;
   const auto attempt_start = std::chrono::steady_clock::now();
   auto phase_start = attempt_start;
@@ -434,8 +433,7 @@ bool SCANPlannerManager::reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d
   recordSplineStage("parameterized", ctrl_pts, ts);
   enforceCubicStartState(ctrl_pts, ts, point_set.front(),
                          start_end_derivatives[0], start_end_derivatives[2]);
-  bspline_optimizer_rebound_->setInitialHeadingConstraint(
-      alignStationaryCubicHeading(ctrl_pts, ts, start_yaw));
+  alignStationaryCubicHeading(ctrl_pts, ts, start_yaw);
   recordSplineStage("initial", ctrl_pts, ts);
   const double diagnostic_initial_length = debug_direct_segment_
       ? diagnosticHorizontalLength(nav_trajectory::UniformBspline(ctrl_pts, 3, ts)) : 0.0;

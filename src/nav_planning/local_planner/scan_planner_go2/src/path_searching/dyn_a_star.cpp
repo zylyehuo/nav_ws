@@ -125,7 +125,42 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector3d start_pt, Vector3d en
   return true;
 }
 
-ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d end_pt) {
+// On a horizontal plane the eight footprint queries are separable by axis.
+// Compare every possible voxel and boundary result, without rounding the
+// endpoints or hashing the grid. A shifted search can then be identical.
+std::vector<int> AStar::horizontalSearchCells(const Vector3i &start, const Vector3i &end) const {
+  const Vector3d anchor = Index2Coord(start);
+  if (!grid_map_->isInMap(anchor))
+    return {};
+
+  Vector3i cell;
+  grid_map_->posToIndex(anchor, cell);
+  std::vector<int> cells{start.x(), start.y(), start.z(), end.x(), end.y(), end.z(), cell.z()};
+  cells.reserve(cells.size() + 16 * (POOL_SIZE_.x() + POOL_SIZE_.y()));
+  for (int dx = -1; dx <= 1; ++dx) {
+    for (int dy = -1; dy <= 1; ++dy) {
+      if (dx == 0 && dy == 0)
+        continue;
+      const double yaw = std::atan2(static_cast<double>(dy), static_cast<double>(dx));
+      const Vector2d offset = grid_map_->cylinderOffset() * Vector2d(std::cos(yaw), std::sin(yaw));
+      for (int axis = 0; axis < 2; ++axis) {
+        Vector3d sample = anchor;
+        for (int j = 1; j < POOL_SIZE_(axis) - 1; ++j) {
+          const double pos = (j - CENTER_IDX_(axis)) * step_size_ + center_(axis);
+          for (double shift : {offset(axis), -offset(axis)}) {
+            sample(axis) = pos + shift;
+            grid_map_->posToIndex(sample, cell);
+            cells.push_back(grid_map_->isInMap(sample) ? cell(axis) : std::numeric_limits<int>::min());
+          }
+        }
+      }
+    }
+  }
+  return cells;
+}
+
+ASTAR_RET AStar::AstarSearch(double step_size, Vector3d start_pt, Vector3d end_pt,
+                            std::vector<int> *exhausted_search) {
   const auto time_1 = std::chrono::steady_clock::now();
   ++rounds_;
 
@@ -159,13 +194,19 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
     return static_cast<int>((z - center_(2)) * inv_step_size_ + 0.5) + CENTER_IDX_(2);
   };
 
-  // if ( start_pt(0) > -1 && start_pt(0) < 0 )
-  //     cout << "start_pt=" << start_pt.transpose() << " end_pt=" << end_pt.transpose() << endl;
+  // The projected height is constant on a horizontal search plane.
+  const bool horizontal = search_start.z() == search_end.z();
+  const int plane_z = interpolateZIndexOnSearchPlane(start_idx.x(), start_idx.y());
+
+  const bool can_reuse = exhausted_search && horizontal && plane_z == start_idx.z();
+  if (can_reuse && !exhausted_search->empty() &&
+      *exhausted_search == horizontalSearchCells(start_idx, end_idx))
+    return ASTAR_RET::SEARCH_ERR;
 
   GridNodePtr startPtr = nodeAt(start_idx);
   GridNodePtr endPtr = nodeAt(end_idx);
 
-  std::priority_queue<OpenSetEntry, std::vector<OpenSetEntry>, NodeComparator> empty;
+  decltype(openSet_) empty;
   openSet_.swap(empty);
 
   GridNodePtr neighborPtr = NULL;
@@ -179,9 +220,8 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
   startPtr->fScore = getHeu(startPtr, endPtr);
   startPtr->state = GridNode::OPENSET; //put start node in open set
   startPtr->cameFrom = NULL;
-  openSet_.push({startPtr, startPtr->gScore, startPtr->fScore}); //put start in open set
+  openSet_.push(startPtr); //put start in open set
 
-  double tentative_gScore;
 
   int num_iter = 0;
   while (!openSet_.empty()) {
@@ -194,14 +234,8 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
       return ASTAR_RET::SEARCH_ERR;
     }
     num_iter++;
-    const auto entry = openSet_.top();
+    current = openSet_.top();
     openSet_.pop();
-    current = entry.node;
-    if (current->state == GridNode::CLOSEDSET || entry.g_score != current->gScore)
-      continue;
-
-    // if ( num_iter < 10000 )
-    //     cout << "current=" << current->index.transpose() << endl;
 
     if (current->index(0) == endPtr->index(0) && current->index(1) == endPtr->index(1) &&
         current->index(2) == endPtr->index(2)) {
@@ -271,7 +305,8 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
         Vector3i neighborIdx;
         neighborIdx(0) = (current->index)(0) + dx;
         neighborIdx(1) = (current->index)(1) + dy;
-        neighborIdx(2) = interpolateZIndexOnSearchPlane(neighborIdx(0), neighborIdx(1));
+        neighborIdx(2) = horizontal ? plane_z : interpolateZIndexOnSearchPlane(
+            neighborIdx(0), neighborIdx(1));
 
         if (neighborIdx(0) < 1 || neighborIdx(0) >= POOL_SIZE_(0) - 1 || neighborIdx(1) < 1 ||
             neighborIdx(1) >= POOL_SIZE_(1) - 1 || neighborIdx(2) < 1 ||
@@ -280,44 +315,44 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
         }
 
         neighborPtr = nodeAt(neighborIdx);
+        const bool explored = neighborPtr->rounds == rounds_;
+        if (explored && neighborPtr->state == GridNode::CLOSEDSET)
+          continue;
+
+        // A visited node can only change when its path cost improves.
+        // Skip the footprint query for approaches that cannot affect the queue.
+        const int dz = neighborIdx.z() - current->index.z();
+        const double tentative_cost = current->gScore + std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (explored && tentative_cost >= neighborPtr->gScore)
+          continue;
+
         neighborPtr->index = neighborIdx;
-
-        bool flag_explored = neighborPtr->rounds == rounds_;
-
-        if (flag_explored && neighborPtr->state == GridNode::CLOSEDSET) {
-          continue; //in closed set.
-        }
-
+        // As in upstream SCAN, only the first approach may enqueue a cell.
+        // Mark blocked first approaches explicitly to avoid reading old scores.
+        neighborPtr->rounds = rounds_;
         const double neighbor_yaw = std::atan2(static_cast<double>(dy), static_cast<double>(dx));
         if (checkOccupancy(Index2Coord(neighborPtr->index), neighbor_yaw)) {
+          if (!explored)
+            neighborPtr->state = GridNode::CLOSEDSET;
           continue;
         }
-        // A blocked approach has not discovered this node. With a yaw-aware
-        // footprint another incoming direction may be free; do not expose
-        // state/gScore left over from a previous search as this round's data.
-        neighborPtr->rounds = rounds_;
 
-        const int dz = neighborIdx(2) - current->index(2);
-        double static_cost = sqrt(dx * dx + dy * dy + dz * dz);
-        tentative_gScore = current->gScore + static_cost;
-
-        if (!flag_explored) {
-          //discover a new node
+        neighborPtr->cameFrom = current;
+        neighborPtr->gScore = tentative_cost;
+        neighborPtr->fScore = tentative_cost + getHeu(neighborPtr, endPtr);
+        if (!explored) {
           neighborPtr->state = GridNode::OPENSET;
-          neighborPtr->cameFrom = current;
-          neighborPtr->gScore = tentative_gScore;
-          neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
-          openSet_.push({neighborPtr, neighborPtr->gScore, neighborPtr->fScore}); //put neighbor in open set and record it.
-        } else if (tentative_gScore < neighborPtr->gScore) { //in open set and need update
-          neighborPtr->cameFrom = current;
-          neighborPtr->gScore = tentative_gScore;
-          neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
-          openSet_.push({neighborPtr, neighborPtr->gScore, neighborPtr->fScore});
+          openSet_.push(neighborPtr);
         }
       }
   }
 
   const auto time_2 = std::chrono::steady_clock::now();
+
+  // Only a fully exhausted queue proves there is no route. Never reuse
+  // a deadline cancellation, initialization error or timed-out search.
+  if (can_reuse)
+    *exhausted_search = horizontalSearchCells(start_idx, end_idx);
 
   const double elapsed = std::chrono::duration<double>(time_2 - time_1).count();
   if (elapsed > 0.1)

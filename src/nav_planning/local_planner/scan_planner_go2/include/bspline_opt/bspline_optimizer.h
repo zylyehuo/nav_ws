@@ -52,8 +52,6 @@ public:
   /* main API */
   void setEnvironment(const GridMap::Ptr &env);
   void setParam(rclcpp::Node *node);
-  void setInitialYaw(double yaw) { initial_yaw_ = yaw; }
-  void setInitialHeadingConstraint(bool enabled) { constrain_initial_heading_ = enabled; }
   Eigen::MatrixXd BsplineOptimizeTraj(const Eigen::MatrixXd &points, const double &ts,
                                       const int &cost_function, int max_num_id, int max_time_id);
 
@@ -89,13 +87,15 @@ public:
   }
 
 private:
+  // Valid only for one synchronous rebound solve on an unchanged map.
+  std::vector<int> exhausted_search_;
+
   // Reused by sequential L-BFGS evaluations; formulas and operation order stay
   // unchanged. setZero resizes only when the number of control points changes.
   Eigen::MatrixXd gradient_smoothness_, gradient_obstacle_or_fitness_;
   Eigen::MatrixXd gradient_feasibility_, gradient_combined_;
 
   GridMap::Ptr grid_map_;
-  double initial_yaw_{0.0};
 
   enum FORCE_STOP_OPTIMIZE_TYPE { DONT_STOP, STOP_FOR_REBOUND, STOP_FOR_ERROR } force_stop_type_;
 
@@ -125,9 +125,6 @@ private:
   double max_vel_, max_acc_; // dynamic limits
 
   int variable_num_;              // optimization variables
-  int variable_start_index_{3};
-  void setRelativeControlPoints(const double *x, int n);
-  bool constrain_initial_heading_{false};
   int iter_num_;                  // iteration of the solver
   Eigen::VectorXd best_variable_; //
   double min_cost_;               //
