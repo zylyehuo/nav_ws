@@ -72,17 +72,21 @@ def setup(context):
     sdf = ET.tostring(root, encoding="unicode")
     nodes = []
     if dynamic:
+        terrain_assist = LaunchConfiguration("terrain_assist").perform(context)
         nodes.append(Node(package="go2_sim", executable="joint_commands", output="screen"))
         nodes.append(
             Node(
                 package="go2_sim",
                 executable="locomotion.py",
                 output="screen",
-                parameters=[{
-                    "use_sim_time": True,
-                    "policy": policy_name,
-                    "terrain_assist": LaunchConfiguration("terrain_assist").perform(context) == "true",
-                }],
+                parameters=[
+                    {
+                        "use_sim_time": True,
+                        "policy": policy_name,
+                        "lidar_frame": LaunchConfiguration("lidar_frame"),
+                        "terrain_assist": terrain_assist == "true",
+                    }
+                ],
                 remappings=[
                     ("/cmd_vel", LaunchConfiguration("cmd_vel_topic")),
                     ("/utlidar/cloud", LaunchConfiguration("raw_cloud_topic")),
@@ -125,7 +129,11 @@ def setup(context):
             output="screen",
             parameters=[
                 str(share / "config/sensors.yaml"),
-                {"use_sim_time": True, "stream": "cloud"},
+                {
+                    "use_sim_time": True,
+                    "stream": "cloud",
+                    "lidar_frame": LaunchConfiguration("lidar_frame"),
+                },
             ],
             remappings=[
                 ("/utlidar/cloud", LaunchConfiguration("raw_cloud_topic")),
@@ -159,7 +167,9 @@ def setup(context):
                         [
                             "xacro ",
                             str(description / "xacro/robot.xacro"),
-                            " use_gazebo:=false imu_frame:=",
+                            " use_gazebo:=false lidar_frame:=",
+                            LaunchConfiguration("lidar_frame"),
+                            " imu_frame:=",
                             LaunchConfiguration("imu_frame"),
                         ]
                     ),
@@ -187,6 +197,7 @@ def generate_launch_description():
             DeclareLaunchArgument("lidar_rate", default_value="10.0"),
             DeclareLaunchArgument("imu_rate", default_value="250.0"),
             DeclareLaunchArgument("raw_cloud_topic", default_value="/utlidar/cloud"),
+            DeclareLaunchArgument("lidar_frame", default_value="utlidar_lidar"),
             DeclareLaunchArgument("imu_frame", default_value="utlidar_imu"),
             DeclareLaunchArgument("imu_topic", default_value="/utlidar/imu"),
             DeclareLaunchArgument("tf_topic", default_value="/tf"),

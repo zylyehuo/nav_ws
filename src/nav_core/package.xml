@@ -25,6 +25,7 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>default_world</exec_depend>
   <exec_depend>fixed_route_planner</exec_depend>
+  <exec_depend>floor_world</exec_depend>
   <exec_depend>go2_sim</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>obstacles_world</exec_depend>

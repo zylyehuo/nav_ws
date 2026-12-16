@@ -53,7 +53,8 @@ class TerrainAssist:
     adapter never publishes IMU, odometry, or velocity commands.
     """
 
-    def __init__(self, node):
+    def __init__(self, node, lidar_frame="utlidar_lidar"):
+        self.lidar_frame = lidar_frame
         self.reset()
         self.subscription = node.create_subscription(
             PointCloud2, "utlidar/cloud", self.scan, qos_profile_sensor_data
@@ -79,7 +80,7 @@ class TerrainAssist:
         self.front_support = {1: -float("inf"), 4: -float("inf")}
 
     def scan(self, msg):
-        if self.gravity is None or msg.header.frame_id != "utlidar_lidar":
+        if self.gravity is None or msg.header.frame_id != self.lidar_frame:
             return
         # sensors.cpp publishes contiguous float32 XYZ at the start of each point.
         if (
@@ -567,7 +568,8 @@ class Locomotion(Node):
         if self.declare_parameter("terrain_assist", False).value:
             if policy_name != "robot_lab" or self.names != sdk_names:
                 raise ValueError("Terrain assist requires the robot_lab Go2 joint order")
-            self.assist = TerrainAssist(self)
+            lidar_frame = self.declare_parameter("lidar_frame", "utlidar_lidar").value
+            self.assist = TerrainAssist(self, lidar_frame)
             self.get_logger().info("Terrain assist enabled using forward lidar")
         self.imu_msg = None
         self.command = np.zeros(3, dtype=np.float32)

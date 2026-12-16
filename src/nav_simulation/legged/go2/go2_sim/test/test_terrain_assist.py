@@ -163,6 +163,17 @@ class GaitTest(unittest.TestCase):
         np.testing.assert_array_equal(self.a.stance(rest), rest)
         self.assertTrue(self.a.ready_to_stand())
 
+    def test_configured_lidar_frame(self):
+        self.a = mod.TerrainAssist(self, lidar_frame="test_lidar")
+        self.a.references(1.0, self.g, self.cmd, np.zeros(12))
+
+        self.scan(-0.33)
+        self.assertLess(self.a.last_rise, 0.)
+
+        self.msg.header.frame_id = "test_lidar"
+        self.scan(-0.33)
+        self.assertEqual(self.a.last_rise, 1.)
+
     def test_ignored(self):
         self.scan(-0.48)
         self.scan(np.nan)

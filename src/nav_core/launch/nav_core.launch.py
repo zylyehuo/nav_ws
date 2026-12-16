@@ -42,9 +42,16 @@ def interface_defaults():
 INTERFACE_DEFAULTS = interface_defaults()
 
 
-def interface_values(context):
-    config = Path(LaunchConfiguration('config').perform(context))
-    configured = yaml.safe_load(config.read_text()).get('interfaces', {})
+def load_config(context):
+    path = Path(LaunchConfiguration('config').perform(context))
+    config = yaml.safe_load(path.read_text())
+    if not isinstance(config, dict) or not isinstance(config.get('interfaces', {}), dict):
+        raise ValueError(f'Expected a navigation configuration with named interfaces in {path}')
+    return config
+
+
+def interface_values(context, config):
+    configured = config.get('interfaces', {})
     values = {}
     for key, default in INTERFACE_DEFAULTS.items():
         override = LaunchConfiguration(key).perform(context)
@@ -81,6 +88,33 @@ IMPLEMENTATIONS = {
         },
     },
 }
+
+
+def selected_modules(config):
+    """Resolve optional stages and the required controller before starting any nodes."""
+    selected = {}
+    for stage, key in (
+        ('global', 'global_planner'),
+        ('local', 'local_planner'),
+        ('optimizer', 'plan_optimizer'),
+        ('controller', 'controller'),
+    ):
+        name = config.get(key, False)
+        if name is False and stage != 'controller':
+            selected[stage] = None
+            continue
+
+        implementations = IMPLEMENTATIONS[stage]
+        if not isinstance(name, str) or name not in implementations:
+            raise ValueError(f'Unregistered {stage} implementation for {key}: {name!r}')
+
+        selected[stage] = {
+            'package': name,
+            'executable': name,
+            **implementations[name],
+        }
+
+    return selected
 
 
 def topic_remappings(value):
@@ -179,7 +213,7 @@ def odometry_nodes(transform, value, common):
     return nodes
 
 
-def rviz_node(context, share, value, common, remaps, modules):
+def rviz_node(context, share, value, common, remaps, config):
     rviz_config = str(share / 'rviz/nav_core.rviz')
     viewer_args = [
         '--gpu-rendering' if value('rviz_gpu').lower() == 'true' else '--cpu-rendering',
@@ -204,8 +238,8 @@ def rviz_node(context, share, value, common, remaps, modules):
             common,
             {
                 f'configuration.{name}': '关闭'
-                if modules.get(name, False) is False
-                else modules[name]
+                if config.get(name, False) is False
+                else config[name]
                 for name in ('global_planner', 'local_planner', 'plan_optimizer', 'controller')
             },
         ],
@@ -220,28 +254,61 @@ def rviz_node(context, share, value, common, remaps, modules):
     )
 
 
+def module_node(spec, value, common, topics, config_override=''):
+    """Apply package defaults, optional overrides and the shared ROS interfaces."""
+    parameters = []
+    if 'config' in spec:
+        share = Path(get_package_share_directory(spec['package']))
+        parameters.append(str(share / spec['config']))
+    if config_override:
+        parameters.append(config_override)
+
+    # A frame name is a string, even if its spelling is also a YAML keyword.
+    bindings = {}
+    for key, setting in spec.get('parameters', {}).items():
+        if isinstance(setting, str) and setting.startswith('$'):
+            setting = value(setting[1:])
+        bindings[key] = setting
+    parameters.extend([common, bindings])
+
+    # Package-specific ports take precedence over the shared topic names.
+    ports = [
+        (source, topics.get(target, target))
+        for source, target in spec.get('remappings', [])
+    ]
+    overridden = {'/' + source.lstrip('/') for source, _ in ports}
+    shared = [(source, target) for source, target in topics.items() if source not in overridden]
+
+    return Node(
+        package=spec['package'],
+        executable=spec['executable'],
+        output='screen',
+        parameters=parameters,
+        remappings=ports + shared,
+    )
+
+
 def setup(context):
     share = Path(get_package_share_directory('nav_core'))
 
     def launch_value(key):
         return LaunchConfiguration(key).perform(context)
 
-    with open(launch_value('config')) as stream:
-        modules = yaml.safe_load(stream)
-
-    interfaces = interface_values(context)
+    config = load_config(context)
+    modules = selected_modules(config)
+    interfaces = interface_values(context, config)
 
     def value(key):
         configured_value = interfaces[key] if key in interfaces else launch_value(key)
         if key == 'robot_base_frame' and not configured_value:
-            return modules.get('odom_robo', {}).get('child_frame_id', 'base_link')
+            return config.get('odom_robo', {}).get('child_frame_id', 'base_link')
         return configured_value
 
-    registry = IMPLEMENTATIONS
-    global_planner = modules.get('global_planner', False)
-    local_planner = modules.get('local_planner', False)
-    optimizer = modules.get('plan_optimizer', False)
-    goal_tolerance = modules.get('goal_tolerance', 0.20)
+    global_planner = modules['global']
+    local = modules['local']
+    optimizer = modules['optimizer']
+
+    goal_tolerance = config.get('goal_tolerance', 0.20)
     if (
         type(goal_tolerance) not in (int, float)
         or not math.isfinite(goal_tolerance)
@@ -249,41 +316,9 @@ def setup(context):
     ):
         raise ValueError('goal_tolerance must be a finite, positive distance in metres')
 
-    def resolve(stage, name):
-        if not isinstance(name, str) or name not in registry.get(stage, {}):
-            raise ValueError(f'Unregistered {stage} implementation: {name!r}')
-        return {'package': name, 'executable': name, **registry[stage][name]}
-
-    local = resolve('local', local_planner) if local_planner is not False else None
-    controller = modules.get('controller')
-    if not isinstance(controller, str) or controller == 'auto' or not controller.strip():
-        raise ValueError(
-            'controller is required: select a registered controller; disabling is not supported'
-        )
     common = {'use_sim_time': value('use_sim_time').lower() == 'true'}
     topics = topic_remappings(value)
     remaps = list(topics.items())
-
-    def substitute(v):
-        return yaml.safe_load(value(v[1:])) if isinstance(v, str) and v.startswith('$') else v
-
-    def module_node(spec, extra=None):
-        params = []
-        if 'config' in spec:
-            params.append(str(Path(get_package_share_directory(spec['package'])) / spec['config']))
-        params.extend(spec.get('parameter_files', []))
-        params.extend(
-            [common, {k: substitute(v) for k, v in spec.get('parameters', {}).items()}, extra or {}]
-        )
-        own = [(a, topics.get(b, b)) for a, b in spec.get('remappings', [])]
-        overridden = {'/' + a.lstrip('/') for a, b in own}
-        return Node(
-            package=spec['package'],
-            executable=spec['executable'],
-            output='screen',
-            parameters=params,
-            remappings=own + [r for r in remaps if r[0] not in overridden],
-        )
 
     nodes = [
         Node(
@@ -297,51 +332,50 @@ def setup(context):
                     'frame_id': value('global_frame'),
                     'robot_base_frame': value('robot_base_frame'),
                     'pose_source': value('pose_source'),
-                    'use_global_planner': global_planner is not False,
+                    'use_global_planner': global_planner is not None,
                     'use_local_planner': local is not None,
                     'goal_tolerance': float(goal_tolerance),
                     'goal_dimensions': 3,  # Task goals keep XYZ semantics for every planner.
-                    'use_plan_optimizer': optimizer is not False,
+                    'use_plan_optimizer': optimizer is not None,
                 },
             ],
         )
     ]
-    nodes.extend(odometry_nodes(modules.get('odom_robo', {}), value, common))
+    nodes.extend(odometry_nodes(config.get('odom_robo', {}), value, common))
 
-    if global_planner is not False:
-        spec = resolve('global', global_planner)
-        if value('global_planner_config'):
-            spec['parameter_files'] = [value('global_planner_config')]
-        nodes.append(module_node(spec))
-    if local:
+    if global_planner is not None:
+        nodes.append(
+            module_node(global_planner, value, common, topics, value('global_planner_config'))
+        )
+
+    if local is not None:
+        share_local = Path(get_package_share_directory(local['package']))
+        launch_file = share_local / 'launch' / local['launch']
         nodes.append(
             IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    str(
-                        Path(get_package_share_directory(local['package']))
-                        / 'launch'
-                        / local['launch']
-                    )
-                ),
+                PythonLaunchDescriptionSource(str(launch_file)),
                 launch_arguments={
                     'use_sim_time': value('use_sim_time'),
-                    'use_reference_path': str(global_planner is not False).lower(),
+                    'use_reference_path': str(global_planner is not None).lower(),
                     'planner_config': value('planner_config'),
                     'body_height': value('body_height'),
                     **{k: value(k) for k in INTERFACE_DEFAULTS},
                 }.items(),
             )
         )
-    if optimizer is not False:
-        nodes.append(module_node(resolve('optimizer', optimizer)))
-    nodes.append(module_node(resolve('controller', controller)))
+
+    if optimizer is not None:
+        nodes.append(module_node(optimizer, value, common, topics))
+
+    nodes.append(module_node(modules['controller'], value, common, topics))
+
     if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_cyclonedds_cpp' and not os.environ.get(
         'CYCLONEDDS_URI'
     ):
         nodes.insert(
             0, SetEnvironmentVariable('CYCLONEDDS_URI', (share / 'config/cyclonedds.xml').as_uri())
         )
-    nodes.append(rviz_node(context, share, value, common, remaps, modules))
+    nodes.append(rviz_node(context, share, value, common, remaps, config))
     return nodes
 
 

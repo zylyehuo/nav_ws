@@ -3,7 +3,6 @@
 import os
 import runpy
 import shlex
-import yaml
 from pathlib import Path
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
@@ -25,7 +24,9 @@ _navigation = runpy.run_path(
     str(Path(get_package_share_directory('nav_core')) / 'launch/nav_core.launch.py')
 )
 INTERFACE_DEFAULTS = _navigation['INTERFACE_DEFAULTS']
+load_config = _navigation['load_config']
 interface_values = _navigation['interface_values']
+selected_modules = _navigation['selected_modules']
 
 
 def gazebo_action(value):
@@ -82,6 +83,7 @@ def spawn_go2(value):
                 'cmd_vel_topic',
                 'robot_description_topic',
                 'raw_cloud_topic',
+                'lidar_frame',
                 'imu_topic',
                 'imu_frame',
                 'tf_topic',
@@ -93,27 +95,35 @@ def spawn_go2(value):
     )
 
 
-def simulation_planner_config(value):
+def simulation_planner_config(value, modules):
     # Only the Gazebo launch knows about the bundled worlds. Standalone
     # navigation keeps each package's default and its explicit override.
     explicit = value('planner_config')
     world = Path(value('world')).name
     if explicit or world not in ('100.world', '300.world', '500.world', 'floor.world'):
         return explicit
-    modules = yaml.safe_load(Path(value('config')).read_text())
-    package = modules.get('local_planner', False)
-    if package is False:
+
+    local = modules['local']
+    if local is None:
         return ''
-    folder = Path(get_package_share_directory(package)) / 'config'
+
+    folder = Path(get_package_share_directory(local['package'])) / 'config'
     suffix = 'floor' if world == 'floor.world' else 'flat'
     names = [f'planner_{suffix}.yaml', f'local_planner_{suffix}.yaml']
-    if modules.get('global_planner') == 'fixed_route_planner':
+    global_planner = modules['global']
+    if global_planner and global_planner['package'] == 'fixed_route_planner':
         names.insert(0, f'local_planner_{suffix}_fixed.yaml')
-    return next((str(folder / name) for name in names if (folder / name).is_file()), '')
+
+    for name in names:
+        path = folder / name
+        if path.is_file():
+            return str(path)
+    return ''
 
 
 def setup(context):
-    interfaces = interface_values(context)
+    config = load_config(context)
+    interfaces = interface_values(context, config)
 
     def value(key):
         if key in interfaces:
@@ -123,19 +133,23 @@ def setup(context):
             return 'true' if Path(value('world')).name == 'floor.world' else 'false'
         return setting
 
-    mode = value("mode")
-    if mode not in ("mapping", "nav"):
-        raise ValueError("mode must be mapping or nav")
+    mode = value('mode')
+    if mode not in ('mapping', 'nav'):
+        raise ValueError('mode must be mapping or nav')
+
+    robot = value('robot')
+    if robot not in ('go2', 'none'):
+        raise ValueError('robot must be go2 or none')
+
     rviz_frame = value('rviz_frame')  # Empty: respect Fixed Frame in nav_core.rviz.
     actions = []
     if value('software_rendering').lower() == 'true':
         actions.append(SetEnvironmentVariable('LIBGL_ALWAYS_SOFTWARE', '1'))
     actions.append(gazebo_action(value))
-    robot = value('robot')
+
     if robot == 'go2':
         actions.append(spawn_go2(value))
-    elif robot != 'none':
-        raise ValueError('robot must be go2 or none')
+
     if mode == 'mapping':
         actions.append(
             Node(
@@ -166,17 +180,16 @@ def setup(context):
             )
         )
         if robot == 'go2':
+            go2_share = Path(get_package_share_directory('go2_sim'))
+            keyboard = go2_share / 'launch/keyboard.launch.py'
             actions.append(
                 IncludeLaunchDescription(
-                    PythonLaunchDescriptionSource(
-                        str(
-                            Path(get_package_share_directory('go2_sim'))
-                            / 'launch/keyboard.launch.py'
-                        )
-                    )
+                    PythonLaunchDescriptionSource(str(keyboard)),
+                    launch_arguments={'cmd_vel_topic': value('cmd_vel_topic')}.items(),
                 )
             )
     else:
+        modules = selected_modules(config)
         actions.append(
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
@@ -191,7 +204,7 @@ def setup(context):
                     'rviz_tf': LaunchConfiguration('rviz_tf'),
                     'rviz_frame': rviz_frame,
                     'config': LaunchConfiguration('config'),
-                    'planner_config': simulation_planner_config(value),
+                    'planner_config': simulation_planner_config(value, modules),
                     'global_planner_config': LaunchConfiguration('global_planner_config'),
                     **{k: value(k) for k in INTERFACE_DEFAULTS},
                 }.items(),
@@ -224,8 +237,31 @@ def generate_launch_description():
             DeclareLaunchArgument('config', default_value=str(share / 'config/nav_core.yaml')),
             DeclareLaunchArgument('planner_config', default_value=''),
             DeclareLaunchArgument('global_planner_config', default_value=''),
-            # Default world: default_world/worlds/default.world, spawn (-21, 0, 0.34), yaw 0.
-            # Floor world: floor_world/worlds/floor.world, spawn (-5.3, 6.5, 0.40), yaw -1.57079632679.
+            # default 仿真
+            # DeclareLaunchArgument(
+            #     'world',
+            #     default_value=str(
+            #         Path(get_package_share_directory('default_world')) / 'worlds/default.world'
+            #     ),
+            # ),
+            # DeclareLaunchArgument('world_name', default_value='default'),
+            # DeclareLaunchArgument('x', default_value='-21.0'),
+            # DeclareLaunchArgument('y', default_value='0.0'),
+            # DeclareLaunchArgument('z', default_value='0.34'),
+            # DeclareLaunchArgument('yaw', default_value='0.0'),
+            # floor 跨楼层仿真
+            # DeclareLaunchArgument(
+            #     'world',
+            #     default_value=str(
+            #         Path(get_package_share_directory('floor_world')) / 'worlds/floor.world'
+            #     ),
+            # ),
+            # DeclareLaunchArgument('world_name', default_value='default'),
+            # DeclareLaunchArgument('x', default_value='-5.3'),
+            # DeclareLaunchArgument('y', default_value='6.5'),
+            # DeclareLaunchArgument('z', default_value='0.40'),
+            # DeclareLaunchArgument('yaw', default_value='-1.57079632679'),
+            # 障碍物仿真
             DeclareLaunchArgument(
                 'world',
                 default_value=str(

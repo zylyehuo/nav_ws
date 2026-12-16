@@ -12,6 +12,7 @@ class Sensors final : public rclcpp::Node {
   using Cloud = sensor_msgs::msg::PointCloud2;
   using Imu = sensor_msgs::msg::Imu;
   using Field = sensor_msgs::msg::PointField;
+  std::string lidar_frame_;
   std::string imu_frame_;
   bool noise_;
   double range_std_, acc_std_, gyro_std_;
@@ -66,7 +67,7 @@ class Sensors final : public rclcpp::Node {
       return;
     Cloud out;
     out.header = m->header;
-    out.header.frame_id = "lidar";
+    out.header.frame_id = lidar_frame_;
     out.height = 1;
     out.point_step = 32;
     out.is_dense = true;
@@ -103,7 +104,6 @@ class Sensors final : public rclcpp::Node {
     out.row_step = out.width * 32;
     // Unitree L2 time is relative seconds. All rays in this frame were sampled
     // together, so the zero-initialized time field is their actual offset.
-    out.header.frame_id = "utlidar_lidar";
     if (native_cloud_->get_subscription_count())
       native_cloud_->publish(out);
   }
@@ -134,6 +134,7 @@ public:
     const auto lidar_model = declare_parameter<std::string>("lidar_model", "unitree_l2");
     if (lidar_model != "unitree_l2")
       throw std::invalid_argument("Unsupported lidar_model: " + lidar_model);
+    lidar_frame_ = declare_parameter<std::string>("lidar_frame", "utlidar_lidar");
     imu_frame_ = declare_parameter<std::string>("imu_frame", "utlidar_imu");
     noise_ = declare_parameter("noise_enabled", true);
     range_std_ = declare_parameter("lidar_range_stddev", .01);

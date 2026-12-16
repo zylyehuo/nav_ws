@@ -2,6 +2,7 @@
 
 <robot name="go2" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
+    <xacro:arg name="lidar_frame" default="utlidar_lidar"/>
     <xacro:arg name="imu_frame" default="utlidar_imu"/>
     <xacro:arg name="DEBUG" default="false"/>
     <xacro:arg name="use_gazebo" default="true"/>
@@ -140,12 +141,14 @@
         <child link="lidar"/>
         <origin xyz="0 0 0.15"/>
     </joint>
-    <link name="utlidar_lidar"/>
-    <joint name="utlidar_lidar_alias" type="fixed">
-        <parent link="lidar"/>
-        <child link="utlidar_lidar"/>
-        <origin xyz="0 0 0"/>
-    </joint>
+    <xacro:unless value="${'$(arg lidar_frame)' == 'lidar'}">
+        <link name="$(arg lidar_frame)"/>
+        <joint name="utlidar_lidar_alias" type="fixed">
+            <parent link="lidar"/>
+            <child link="$(arg lidar_frame)"/>
+            <origin xyz="0 0 0"/>
+        </joint>
+    </xacro:unless>
     <xacro:unless value="${'$(arg imu_frame)' == 'imu_link'}">
         <link name="$(arg imu_frame)"/>
         <joint name="utlidar_imu_alias" type="fixed">
